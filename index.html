@@ -95,6 +95,8 @@
   .multi-only { display: none; }
   body.multi .multi-only { display: block; }
   body.multi .single-only { display: none; }
+  .push-only { display: none; }
+  body.push .push-only { display: block; }
   .touch-inline { display: none; }
   @media (pointer: coarse) { .touch-inline { display: inline; } }
   .replay { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
@@ -160,6 +162,7 @@
           <button class="btn" id="undoBtn">&#8630; Undo</button>
           <button class="btn" id="resetBtn">&#8634; Reset</button>
           <label class="btn small"><input type="checkbox" id="hintChk"> Hints</label>
+          <label class="btn small" title="A block can only be pushed if the cell behind it is blank or a goal"><input type="checkbox" class="pushChk"> Push rule</label>
         </div>
       </div>
       <div class="side">
@@ -174,6 +177,10 @@
             Blocks stop against rocks, edges and each other, and slide straight over goals.
             <span class="touch-inline">Start a swipe on a block to slide it, or tap a block to select it.</span>
             <span class="no-touch">Click a block, or press <kbd>Tab</kbd> / <kbd>1</kbd>&ndash;<kbd>9</kbd>, to choose which one slides.</span>
+          </div>
+          <div class="small push-only" style="margin:0 0 8px; padding:8px; background:var(--panel2); border-radius:6px">
+            <b>Push rule on:</b> a block can only be pushed when the space behind it (the side you push from) is blank or a goal &mdash;
+            not a rock, the edge, or another block.
           </div>
           <p class="small no-touch" style="margin:0"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to slide (or drag on the board).
             <kbd>R</kbd> reset, <kbd>U</kbd> / <kbd>Backspace</kbd> undo, <kbd>H</kbd> toggle hints.</p>
@@ -199,6 +206,7 @@
           <button class="btn" id="solveFromPlay">Use maze from Player</button>
           <label class="btn">Open .txt&hellip;<input type="file" id="solveFile" accept=".txt,text/plain" hidden></label>
           <button class="btn primary" id="solveBtn">Solve text below</button>
+          <label class="btn" title="A block can only be pushed if the cell behind it is blank or a goal"><input type="checkbox" class="pushChk"> Push rule</label>
           <span class="err" id="solveErr"></span>
         </div>
         <textarea id="solveText" rows="8" spellcheck="false" placeholder="Paste a maze here (_ space, 0 block, + start, = finish)"></textarea>
@@ -239,6 +247,7 @@
           <label for="g_minsteps">minsteps<small>minimum moves needed to solve</small></label><input type="number" id="g_minsteps" min="0" value="25">
           <label for="g_minjump">minjump<small>difficulty: minimum net jump</small></label><input type="number" id="g_minjump" step="0.5" value="22.5">
           <label for="g_trapallowed">trapallowed<small>allow spots you cannot escape from</small></label><select id="g_trapallowed"><option value="0">0 &ndash; no</option><option value="1">1 &ndash; yes</option></select>
+          <label for="g_pushrule">pushrule<small>a block needs blank or goal space behind it to be pushed</small></label><select id="g_pushrule"><option value="0">0 &ndash; off</option><option value="1">1 &ndash; on</option></select>
           <label for="g_maxloops">maxloops<small>modifications per attempt</small></label><input type="number" id="g_maxloops" min="1" value="100">
           <label for="g_maxretries">maxretries<small>fresh attempts before giving up</small></label><input type="number" id="g_maxretries" min="1" value="100000">
           <label for="g_filestogenerate">filestogenerate<small>number of mazes</small></label><input type="number" id="g_filestogenerate" min="1" max="500" value="5">
@@ -294,6 +303,14 @@
         selected block shows the steps left after each possible move, and a green dot marks blocks that have a best move.
         The solver and the generator (<code>blocks</code> = 2&ndash;4) search the full space of block positions; net jump is
         computed the same way over that space.</p>
+      <h3>Push rule</h3>
+      <p>An optional rule, switched on with the <em>Push rule</em> toggle (Player and Solver) or <code>pushrule = 1</code> in the generator:
+        to push a block in a direction, the space behind it &mdash; the side you push from &mdash; must be blank or a goal. A rock, the edge
+        of the board or another block behind it means it can't be pushed that way. It applies to one-block mazes too. Maze files don't
+        record the rule; generated mazes remember it and switch the toggle when you play or solve them.
+        With the rule on, a block pushed into a corner is stuck for good, so the generator needs <code>trapallowed = 1</code>
+        (it switches it for you), and a single block rarely gets more than about 10 moves from its start &mdash; use 2 or more blocks
+        for longer push-rule puzzles.</p>
       <h3>File format</h3>
       <pre class="ascii">_ -&gt; space
 0 -&gt; block (rock)
@@ -386,8 +403,9 @@ var Ice = (function () {
   }
 
   function cloneMaze(m) {
+    if (m.n === 1) { m.start = m.starts[0]; m.end = m.goals[0]; }
     return { w: m.w, h: m.h, grid: new Uint8Array(m.grid), start: m.start, end: m.end, n: m.n,
-             starts: m.starts.slice(), goals: m.goals.slice(), hasStart: true, hasEnd: true };
+             starts: m.starts.slice(), goals: m.goals.slice(), hasStart: true, hasEnd: true, pushRule: !!m.pushRule };
   }
 
   // Slide from p in direction dir. Stops at blocks, edges, or when passing the endpoint.
@@ -395,6 +413,10 @@ var Ice = (function () {
   function dirmove(m, p, dir) {
     var w = m.w, h = m.h, grid = m.grid, end = m.end;
     var x = p % w, y = (p - x) / w, dx = DX[dir], dy = DY[dir], moved = false;
+    if (m.pushRule) { // push rule: the cell behind must be open floor (blank or goal)
+      var bx = x - dx, by = y - dy;
+      if (bx < 0 || by < 0 || bx >= w || by >= h || grid[by * w + bx]) return -1;
+    }
     for (;;) {
       var nx = x + dx, ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= w || ny >= h || grid[ny * w + nx]) break;
@@ -512,14 +534,19 @@ var Ice = (function () {
   // Slide block i of the state `pos`. Rocks, edges and other blocks stop it; goals do not.
   function slideMulti(m, pos, i, dir) {
     var w = m.w, h = m.h, grid = m.grid, n = pos.length, p = pos[i];
-    var x = p % w, y = (p - x) / w, dx = DX[dir], dy = DY[dir], moved = false;
+    var x = p % w, y = (p - x) / w, dx = DX[dir], dy = DY[dir], moved = false, j;
+    if (m.pushRule) { // push rule: the cell behind must be open floor (blank or goal), not a rock, edge or block
+      var bx = x - dx, by = y - dy, bp = by * w + bx;
+      if (bx < 0 || by < 0 || bx >= w || by >= h || grid[bp]) return -1;
+      for (j = 0; j < n; j++) if (j !== i && pos[j] === bp) return -1;
+    }
     for (;;) {
       var nx = x + dx, ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) break;
       var np = ny * w + nx;
       if (grid[np]) break;
       var hit = false;
-      for (var j = 0; j < n; j++) if (j !== i && pos[j] === np) { hit = true; break; }
+      for (j = 0; j < n; j++) if (j !== i && pos[j] === np) { hit = true; break; }
       if (hit) break;
       x = nx; y = ny; moved = true;
     }
@@ -636,6 +663,7 @@ var Ice = (function () {
     lines.push('SOLUTION STEPS: ' + a.minsteps);
     lines.push('TRAPS EXIST: ' + a.trapexist);
     lines.push('NET JUMP: ' + fmtFloat(a.netjump));
+    if (m.pushRule) lines.push('PUSH RULE: ON');
     return lines.join('\n');
   }
   function solverReportMulti(a) {
@@ -651,10 +679,12 @@ var Ice = (function () {
                  (m.goals[i] % m.w) + ', ' + Math.floor(m.goals[i] / m.w));
     });
     lines.push('STATES:     ' + a.numnodes + (a.overflow ? ' (limit reached)' : ''), '');
+    if (a.overflow && m.pushRule) lines.push('PUSH RULE: ON');
     if (a.overflow) { lines.push('TOO MANY STATES TO SOLVE'); return lines.join('\n'); }
     lines.push('SOLUTION STEPS: ' + a.minsteps);
     lines.push('TRAPS EXIST: ' + a.trapexist);
     lines.push('NET JUMP: ' + fmtFloat(a.netjump));
+    if (m.pushRule) lines.push('PUSH RULE: ON');
     return lines.join('\n');
   }
   function fmtFloat(v) { return v === null || v === undefined ? '–' : isNaN(v) ? 'nan' : v.toFixed(6); }
@@ -682,7 +712,7 @@ var Ice = (function () {
     var thousand = Math.trunc(Math.fround(blockratio) * 1000);
     var grid = new Uint8Array(w * h);
     for (var i = 0; i < w * h; i++) grid[i] = rng.int(1000) < thousand ? 1 : 0;
-    var m = { w: w, h: h, n: 1, grid: grid, hasStart: true, hasEnd: true };
+    var m = { w: w, h: h, n: 1, grid: grid, hasStart: true, hasEnd: true, pushRule: false };
     // C picks x then y for each point
     var sx = rng.int(w), sy = rng.int(h), ex = rng.int(w), ey = rng.int(h);
     m.start = sy * w + sx; m.end = ey * w + ex;
@@ -792,10 +822,15 @@ var Ice = (function () {
     }
     return out.length === k ? out : null;
   }
+  // Exact analysis for the generator: one-block mazes use the original rules (goal catches).
+  function exactAnalysis(m, maxStates) {
+    if (m.n === 1) { m.start = m.starts[0]; m.end = m.goals[0]; return analyze(m); }
+    return analyzeMulti(m, { maxStates: maxStates });
+  }
   function generateMultiOne(rng, P) {
     var w = P.gridwidth, h = P.gridlines, N = P.blocks, maxStates = P.maxstates || 200000;
     var thousand = Math.trunc(Math.fround(P.blockratio) * 1000);
-    var m = { w: w, h: h, n: N, grid: new Uint8Array(w * h), hasStart: true, hasEnd: true };
+    var m = { w: w, h: h, n: N, grid: new Uint8Array(w * h), hasStart: true, hasEnd: true, pushRule: !!P.pushrule };
     for (var i = 0; i < w * h; i++) m.grid[i] = rng.int(1000) < thousand ? 1 : 0;
     m.starts = randomFreeCells(rng, m, N);
     if (!m.starts) { m.grid.fill(0); m.starts = randomFreeCells(rng, m, N); }
@@ -803,15 +838,21 @@ var Ice = (function () {
     var best = null;
     for (var loop = 0; loop < P.maxloops; loop++) {
       var g = exploreStates(m, maxStates, undefined);
-      var cands = [], deepest = 0;
+      var cands = [], deepest = 0, deepestOk = -1;
       if (!g.overflow) {
         for (var s = 1; s < g.count; s++) {
           if (g.depth[s] > g.depth[deepest]) deepest = s;
-          if (g.depth[s] < P.minsteps) continue;
           var ok = true;                 // goal cells must not overlap starting blocks (file format)
           for (var b = 0; b < N && ok; b++) if (m.starts.indexOf(g.states[s * N + b]) >= 0) ok = false;
-          if (ok) cands.push(s);
+          if (!ok) continue;
+          if (deepestOk < 0 || g.depth[s] > g.depth[deepestOk]) deepestOk = s;
+          if (g.depth[s] >= P.minsteps) cands.push(s);
         }
+      }
+      // nothing deep enough: remember the deepest usable goal in case nothing better turns up
+      if (!cands.length && deepestOk > 0 && (!best || g.depth[deepestOk] > best.steps)) {
+        var gl = Array.prototype.slice.call(g.states.subarray(deepestOk * N, deepestOk * N + N)), keep = m.goals;
+        m.goals = gl; best = { steps: g.depth[deepestOk], m: cloneMaze(m) }; m.goals = keep;
       }
       var trapIssue = false, rev = cands.length ? reverseAdj(g) : null;
       for (var t = 0; t < 12 && cands.length; t++) {
@@ -821,7 +862,7 @@ var Ice = (function () {
         if (!best || q.minsteps > best.steps) { m.goals = goals; best = { steps: q.minsteps, m: cloneMaze(m) }; }
         if (meets(q, P)) {
           m.goals = goals;
-          var a = analyzeMulti(m, { maxStates: maxStates }); // exact final figures
+          var a = exactAnalysis(m, maxStates); // exact final figures
           if (meets(a, P)) return { m: m, a: a, ok: true };
         }
         if (P.trapallowed === 0 && q.trapexist === 1) trapIssue = true;
@@ -843,9 +884,9 @@ var Ice = (function () {
         else gridchangesplashMulti(rng, w + h, m);
       }
     }
-    if (best) return { m: best.m, a: analyzeMulti(best.m, { maxStates: maxStates }), ok: false };
+    if (best) return { m: best.m, a: exactAnalysis(best.m, maxStates), ok: false };
     m.goals = m.starts.slice(); // nothing workable found
-    return { m: m, a: analyzeMulti(m, { maxStates: maxStates }), ok: false };
+    return { m: m, a: exactAnalysis(m, maxStates), ok: false };
   }
   // Quick check of goal state `goal` using a full exploration g: reverse BFS that ignores
   // moves out of the goal (it is terminal), then traps over the states reachable from the
@@ -899,7 +940,9 @@ var Ice = (function () {
   // Generator over the whole run: yields {type:'retry'} after each attempt and
   // {type:'maze'} when a file is complete.
   function* generateAll(P, seed) {
-    var rng = makeRng(seed), multi = P.blocks > 1;
+    // One block with the push rule also uses the reachability-based generator: the original
+    // heuristics almost never find a solvable start/finish pair under that rule.
+    var rng = makeRng(seed), multi = P.blocks > 1 || !!P.pushrule;
     for (var file = 0; file < P.filestogenerate; file++) {
       var m, a, retries = 0, ok = false, bestM = null, bestA = null;
       while (retries < P.maxretries) {
@@ -909,6 +952,7 @@ var Ice = (function () {
           if (!ok && (!bestA || a.minsteps > bestA.minsteps)) { bestM = m; bestA = a; }
         } else {
           m = generatemaze(rng, P.blockratio, P.gridwidth, P.gridlines);
+          m.pushRule = !!P.pushrule;
           modifymaze(rng, m, P);
           m.n = 1; m.starts = [m.start]; m.goals = [m.end];
           a = analyze(m);
@@ -921,7 +965,7 @@ var Ice = (function () {
       if (multi && !ok && bestM) { m = bestM; a = bestA; }
       yield { type: 'maze', file: file, retries: retries - 1, ok: ok, text: mazeToText(m),
               minsteps: a.minsteps, trapexist: a.trapexist, netjump: a.netjump,
-              blocks: m.n, states: a.numnodes };
+              blocks: m.n, states: a.numnodes, pushrule: P.pushrule ? 1 : 0 };
     }
   }
 
@@ -952,6 +996,12 @@ self.onmessage = function (e) {
      ============================================================ -->
 <script>
 "use strict";
+var PUSH_PRESETS = {
+ "Push: 1 block": "__0____00_\n____0_____\n______0___\n_0______+_\n________0_\n___0______\n______0___\n_0___=__00",
+ "Push: 2 blocks - intro": "_______a\n0__0__A_\n0_______\n__b_0___\n_B0_____\n________\n____0___",
+ "Push: 2 blocks": "__0_______\n_00_____00\n__0_____0_\n_0____0__0\n0_____0_B_\n__0_______\n____b__0A_\n___0_a____",
+ "Push: 3 blocks": "___0__b___\n_______a0_\n___0_0___0\n0___CA__0_\n__00______\n_B_0______\n______0___\n_00_0c_0_0"
+};
 var PRESETS = {
  "smallmaze": "+__00___\n__0_____\n0_____0_\n0_0_0___\n0______0\n____0___\n_____0_=",
  "largemaze": "___00_0__0___0___0_0_____00___0_00_____\n____0_00___0___0__0__0_00_________0__0_\n00_________0__0_____________0________00\n_00___0______0__0___0_0_000_00______0__\n______0_00____________0__0__0_00_______\n__0_________00______0__0_00____0_0+_0_0\n0________0________0__0_0__0_00___0_____\n__0_00_____________0_____0=00______00__\n_0___0______0__0__0_00_________0______0\n_00____________0___0___0_0__0____0_0_0_\n___00_______0__0__0_0______0__0__0_0___",
@@ -1141,13 +1191,30 @@ function mazeStatsRows(m, a) {
 var game = { maze: null, analysis: null, text: '', name: '', state: [], sel: 0, moves: 0, history: [], solved: false,
              anim: null, queued: null, cell: 32 };
 
+// ---------------- Push rule (shared setting) ----------------
+var settings = { pushRule: false };
+function applyRules(m) { m.pushRule = settings.pushRule; return m; }
+function setPushRule(on, quiet) {
+  on = !!on;
+  document.querySelectorAll('.pushChk').forEach(function (c) { c.checked = on; });
+  document.body.classList.toggle('push', on);
+  if (settings.pushRule === on) return;
+  settings.pushRule = on;
+  if (game.maze) loadGame(game.text, game.name);
+  if (solveView) runSolver();
+  if (!quiet) toast('Push rule ' + (on ? 'on' : 'off'));
+}
+document.querySelectorAll('.pushChk').forEach(function (c) {
+  c.addEventListener('change', function () { setPushRule(c.checked); $('playCanvas').focus({ preventScroll: true }); });
+});
+
 function loadGame(text, name) {
   var m;
-  try { m = Ice.parseMaze(text); } catch (err) { $('loadErr').textContent = err.message; return false; }
+  try { m = applyRules(Ice.parseMaze(text)); } catch (err) { $('loadErr').textContent = err.message; return false; }
   $('loadErr').textContent = warnings(m);
   game.maze = m; game.text = Ice.mazeToText(m); game.name = name || 'custom maze';
   try { game.analysis = Ice.analyze(m); } catch (err) { $('loadErr').textContent = err.message; return false; }
-  $('hudName').textContent = game.name;
+  $('hudName').textContent = game.name + (m.pushRule ? ' · push rule' : '');
   resetGame();
   var a = game.analysis;
   $('playStats').innerHTML = statsHTML(mazeStatsRows(m, a));
@@ -1225,7 +1292,13 @@ function tryMove(dir) {
   if (game.anim) { game.queued = dir; return; }
   var m = game.maze, i = m.n > 1 ? game.sel : 0;
   var dest = Ice.moveBlock(m, game.state, i, dir);
-  if (dest < 0) { bump(dir); return; }
+  if (dest < 0) {
+    if (m.pushRule) { // would it move without the push rule? then say why it didn't
+      m.pushRule = false; var free = Ice.moveBlock(m, game.state, i, dir); m.pushRule = true;
+      if (free >= 0) toast('No room behind to push');
+    }
+    bump(dir); return;
+  }
   var from = game.state[i];
   game.history.push({ state: game.state.slice(), sel: game.sel });
   game.state = game.state.slice(); game.state[i] = dest; game.moves++;
@@ -1403,12 +1476,18 @@ window.addEventListener('resize', function () { resizePlay(); });
     var o = document.createElement('option'); o.value = 'preset:' + k; o.textContent = k;
     (Ice.parseMaze(PRESETS[k]).n > 1 ? g3 : g1).appendChild(o);
   });
-  sel.appendChild(g1); sel.appendChild(g3);
+  var g4 = document.createElement('optgroup'); g4.label = 'Push rule';
+  Object.keys(PUSH_PRESETS).forEach(function (k) {
+    var o = document.createElement('option'); o.value = 'push:' + k; o.textContent = k.replace(/^Push: /, ''); g4.appendChild(o);
+  });
+  sel.appendChild(g1); sel.appendChild(g3); sel.appendChild(g4);
   var g2 = document.createElement('optgroup'); g2.label = 'Generated'; g2.id = 'genGroup'; sel.appendChild(g2);
   sel.onchange = function () {
     var v = sel.value;
-    if (v.indexOf('preset:') === 0) loadGame(PRESETS[v.slice(7)], v.slice(7));
-    else if (v.indexOf('gen:') === 0) { var r = genStore[+v.slice(4)]; if (r) loadGame(r.text, r.name); }
+    // built-in mazes carry their rule: classic ones are played without the push rule
+    if (v.indexOf('preset:') === 0) { setPushRule(false); loadGame(PRESETS[v.slice(7)], v.slice(7)); }
+    else if (v.indexOf('push:') === 0) { setPushRule(true); loadGame(PUSH_PRESETS[v.slice(5)], v.slice(5)); }
+    else if (v.indexOf('gen:') === 0) { var r = genStore[+v.slice(4)]; if (r) { setPushRule(r.pushrule); loadGame(r.text, r.name); } }
     $('playCanvas').focus({ preventScroll: true });
   };
 })();
@@ -1429,7 +1508,7 @@ $('pasteLoad').onclick = function () {
 var solveView = null;
 function runSolver() {
   var m, a;
-  try { m = Ice.parseMaze($('solveText').value); a = Ice.analyze(m); }
+  try { m = applyRules(Ice.parseMaze($('solveText').value)); a = Ice.analyze(m); }
   catch (err) { $('solveErr').textContent = err.message; return; }
   $('solveErr').textContent = warnings(m);
   var path = Ice.solutionPath(a), pathNodes = new Set(), frames = [m.starts.slice()];
@@ -1494,7 +1573,7 @@ $('solveFromPlay').onclick = function () { if (game.text) { $('solveText').value
 $('solveFile').onchange = function () { readFileInput(this, function (t) { $('solveText').value = t; runSolver(); }); };
 
 // ---------------- Generator ----------------
-var GEN_KEYS = ['gridwidth', 'gridlines', 'blocks', 'blockratio', 'minsteps', 'minjump', 'trapallowed', 'maxloops', 'maxretries', 'filestogenerate', 'filename'];
+var GEN_KEYS = ['gridwidth', 'gridlines', 'blocks', 'blockratio', 'minsteps', 'minjump', 'trapallowed', 'pushrule', 'maxloops', 'maxretries', 'filestogenerate', 'filename'];
 var FLOAT_KEYS = { blockratio: 1, minjump: 1 };
 var genStore = [], genRun = null;
 
@@ -1514,13 +1593,14 @@ function validate(P) {
   if (P.maxloops < 1 || P.maxretries < 1 || P.filestogenerate < 1) return 'maxloops, maxretries and filestogenerate must be at least 1.';
   if (!(P.blocks >= 1 && P.blocks <= 4)) return 'blocks must be between 1 and 4.';
   P.trapallowed = P.trapallowed ? 1 : 0;
+  P.pushrule = P.pushrule ? 1 : 0;
   return null;
 }
 function configText(P) {
   return 'gridwidth = ' + P.gridwidth + '\ngridlines = ' + P.gridlines + '\n\nblockratio = ' + P.blockratio +
     '\nminsteps = ' + P.minsteps + '\nminjump = ' + P.minjump + '\n\ntrapallowed = ' + P.trapallowed +
     '\n\nmaxloops = ' + P.maxloops + '\nmaxretries = ' + P.maxretries + '\n\nfilestogenerate = ' + P.filestogenerate +
-    '\nfilename = ' + P.filename + (P.blocks > 1 ? '\n\nblocks = ' + P.blocks : '');
+    '\nfilename = ' + P.filename + (P.blocks > 1 ? '\n\nblocks = ' + P.blocks : '') + (P.pushrule ? '\npushrule = 1' : '');
 }
 $('genCfgFile').onchange = function () {
   readFileInput(this, function (t) {
@@ -1529,9 +1609,16 @@ $('genCfgFile').onchange = function () {
       var mt = t.match(new RegExp('^\\s*' + k + '\\s*=\\s*(\\S+)', 'm'));
       if (mt) { $('g_' + k).value = mt[1]; n++; }
       else if (k === 'blocks') $('g_blocks').value = 1;
+      else if (k === 'pushrule') $('g_pushrule').value = 0;
     });
     $('genStatus').textContent = 'Loaded ' + n + ' parameter' + (n === 1 ? '' : 's') + ' from config.';
   });
+};
+$('g_pushrule').onchange = function () {
+  if (this.value === '1' && $('g_trapallowed').value === '0') {
+    $('g_trapallowed').value = '1';
+    $('genStatus').textContent = 'trapallowed set to 1: with the push rule, a block pushed into a corner can never come out, so nearly every maze has traps.';
+  }
 };
 $('genCfgSave').onclick = function () { download('genconfig.txt', configText(readParams())); };
 
@@ -1611,18 +1698,19 @@ $('genStop').onclick = function () {
 function addResult(r) {
   var id = genStore.length;
   genStore.push(r);
-  var m = Ice.parseMaze(r.text);
+  var m = Ice.parseMaze(r.text); m.pushRule = !!r.pushrule;
   var el = document.createElement('div');
   el.className = 'result' + (r.ok ? '' : ' fail');
   el.innerHTML = '<header><b>' + escapeHtml(r.name) + '.txt</b><span class="tag ' + (r.ok ? 'ok' : 'bad') + '">' +
     (r.ok ? 'meets conditions' : 'gave up') + '</span></header>' +
     '<canvas></canvas>' +
-    '<dl class="stats small">' + statsHTML((r.blocks > 1 ? [['Ice blocks', r.blocks]] : []).concat([['Solution steps', r.minsteps], ['Traps exist', r.trapexist], ['Net jump', Ice.fmtFloat(r.netjump)], ['Retry count', r.retries]])) + '</dl>' +
+    '<dl class="stats small">' + statsHTML((r.blocks > 1 ? [['Ice blocks', r.blocks]] : []).concat(r.pushrule ? [['Push rule', 'on']] : [], [['Solution steps', r.minsteps], ['Traps exist', r.trapexist], ['Net jump', Ice.fmtFloat(r.netjump)], ['Retry count', r.retries]])) + '</dl>' +
     '<div class="controls"><button class="btn primary" data-act="play">Play</button><button class="btn" data-act="solve">Solve</button><button class="btn" data-act="dl">Download</button><button class="btn" data-act="copy">Copy</button></div>';
   var cell = fitCell(m, 228, 180, 16);
   drawMaze(sizeCanvas(el.querySelector('canvas'), m, cell), m, cell, { markStart: true, blocks: m.n > 1 ? m.starts : null, sel: -1 });
   el.addEventListener('click', function (e) {
     var act = e.target.dataset && e.target.dataset.act;
+    if ((act === 'play' || act === 'solve') && !!r.pushrule !== settings.pushRule) setPushRule(r.pushrule, true);
     if (act === 'play') { loadGame(r.text, r.name); $('presetSel').value = 'gen:' + id; showTab('play'); }
     else if (act === 'solve') { $('solveText').value = r.text; showTab('solve'); runSolver(); }
     else if (act === 'dl') download(r.name + '.txt', r.text);
@@ -1645,6 +1733,8 @@ function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { ret
 
 // ---------------- Init ----------------
 (function () {
+  document.querySelectorAll('.pushChk').forEach(function (c) { c.checked = settings.pushRule; });
+  document.body.classList.toggle('push', settings.pushRule);
   var first = Object.keys(PRESETS)[0];
   if (first) { $('presetSel').value = 'preset:' + first; loadGame(PRESETS[first], first); }
   requestAnimationFrame(resizePlay);

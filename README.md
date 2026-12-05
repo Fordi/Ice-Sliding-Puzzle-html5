@@ -21,4 +21,9 @@ against rocks, edges and each other, and slide straight over goals. You win when
 on its own goal. The solver searches all combinations of block positions, and the generator makes
 these mazes when `blocks` is 2–4. One-block mazes keep the original rules and file format.
 
+**Push rule (optional):** with the *Push rule* toggle in the Player or Solver, or `pushrule = 1` in the
+generator, a block can only be pushed in a direction if the cell behind it is blank or a goal (not a
+rock, the edge or another block). Built-in mazes set the rule themselves, and generated mazes
+remember it.
+
 The original C sources and instructions are in `IceSlide/` (see `IceSlide/Manual.txt`).
