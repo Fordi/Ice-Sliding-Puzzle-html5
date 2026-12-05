@@ -82,6 +82,26 @@
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
   .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
   a { color: var(--accent); }
+  /* Gesture surface: the whole board card takes swipes, no scrolling/zoom/callouts there */
+  #playArea { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; overscroll-behavior: contain; }
+  .boardbar { display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .boardbar .btn { min-width: 84px; padding: 9px 14px; }
+  .toast { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: #0f1a24e6;
+    border: 1px solid var(--accent); color: var(--text); padding: 4px 12px; border-radius: 14px; font-size: 13px;
+    pointer-events: none; opacity: 0; transition: opacity .2s; white-space: nowrap; }
+  .toast.show { opacity: 1; }
+  .touch-only { display: none; }
+  @media (pointer: coarse) { .touch-only { display: block; } .no-touch { display: none; } }
+  @media (max-width: 640px) {
+    header { padding: 8px 12px; gap: 8px; }
+    header h1 { font-size: 17px; }
+    nav button { padding: 6px 9px; }
+    main { padding: 10px 8px 30px; }
+    .card { padding: 10px; }
+    .hud { font-size: 15px; }
+    .side { flex-basis: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -114,7 +134,7 @@
       </div>
     </div>
     <div class="row">
-      <div class="card grow">
+      <div class="card grow" id="playArea">
         <div class="hud"><span>Moves: <b id="hudMoves">0</b></span><span id="hudName" class="muted"></span><span>Shortest: <b id="hudMin">&ndash;</b></span></div>
         <div class="canvas-wrap" id="playWrap">
           <canvas id="playCanvas" tabindex="0"></canvas>
@@ -125,18 +145,23 @@
             <p class="perfect" id="winPerfect">You solved it in the minimum number of steps!</p>
             <div class="controls"><button class="btn primary" id="replayBtn">Replay puzzle</button><button class="btn" id="nextBtn">Next maze</button></div>
           </div>
+          <div class="toast" id="toast"></div>
+        </div>
+        <div class="boardbar">
+          <button class="btn" id="undoBtn">&#8630; Undo</button>
+          <button class="btn" id="resetBtn">&#8634; Reset</button>
+          <label class="btn small"><input type="checkbox" id="hintChk"> Hints</label>
         </div>
       </div>
       <div class="side">
         <div class="card">
           <h2>Controls</h2>
-          <p class="small" style="margin:0 0 8px"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to slide (swipe on touch screens).
-            <kbd>R</kbd> reset, <kbd>U</kbd> / <kbd>Backspace</kbd> undo, <kbd>H</kbd> toggle hints.</p>
-          <div class="controls" style="margin:0">
-            <button class="btn" id="resetBtn">Reset</button>
-            <button class="btn" id="undoBtn">Undo</button>
-            <label class="small"><input type="checkbox" id="hintChk"> Show node map</label>
+          <div class="small touch-only">
+            <p style="margin:0 0 6px"><b>Swipe</b> anywhere on the board to slide. Keep your finger down and change direction to chain moves.</p>
+            <p style="margin:0"><b>Double-tap</b> to undo &middot; <b>long-press</b> to reset &middot; <b>two-finger tap</b> toggles hints.</p>
           </div>
+          <p class="small no-touch" style="margin:0"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to slide (or drag on the board).
+            <kbd>R</kbd> reset, <kbd>U</kbd> / <kbd>Backspace</kbd> undo, <kbd>H</kbd> toggle hints.</p>
         </div>
         <div class="card">
           <h2>Maze info</h2>
@@ -632,7 +657,7 @@ $('nav').addEventListener('click', function (e) {
   if (!b) return;
   document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('active', x === b); });
   document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab); });
-  if (b.dataset.tab === 'play') { resizePlay(); $('playCanvas').focus(); }
+  if (b.dataset.tab === 'play') { resizePlay(); $('playCanvas').focus({ preventScroll: true }); }
   if (b.dataset.tab === 'solve' && !$('solveText').value && game.text) { $('solveText').value = game.text; runSolver(); }
 });
 function showTab(name) { document.querySelector('nav button[data-tab="' + name + '"]').click(); }
@@ -759,7 +784,8 @@ function resizePlay() {
   if (!game.maze) return;
   var wrap = $('playWrap');
   var availW = wrap.clientWidth || 600;
-  var availH = Math.max(260, window.innerHeight - 220);
+  var top = wrap.getBoundingClientRect().top + window.scrollY;
+  var availH = Math.max(220, window.innerHeight - top - 70); // leave room for the button bar
   game.cell = fitCell(game.maze, availW, availH, 48);
   game.ctx = sizeCanvas($('playCanvas'), game.maze, game.cell);
   drawPlay();
@@ -801,6 +827,7 @@ function tryMove(dir) {
 }
 
 function bump(dir) {
+  haptic(12);
   var c = $('playCanvas'), dx = Ice.DX[dir] * 4, dy = Ice.DY[dir] * 4;
   c.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0,0)' }], { duration: 120 });
 }
@@ -813,6 +840,7 @@ function undo() {
 
 function win() {
   game.solved = true;
+  haptic([20, 60, 20]);
   var min = game.analysis.minsteps;
   $('winMoves').textContent = game.moves; $('winMin').textContent = min;
   $('winPerfect').style.display = game.moves <= min ? '' : 'none';
@@ -831,20 +859,97 @@ document.addEventListener('keydown', function (e) {
   else if (e.code === 'KeyH') { $('hintChk').checked = !$('hintChk').checked; drawPlay(); }
   else if (e.code === 'Enter' && game.solved) resetGame();
 });
-(function () { // swipe
-  var sx = 0, sy = 0, active = false, c = $('playCanvas');
-  c.addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; active = true; c.focus(); });
-  c.addEventListener('pointerup', function (e) {
-    if (!active) return; active = false;
-    var dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
-    if (Math.abs(dx) > Math.abs(dy)) tryMove(dx > 0 ? 3 : 2); else tryMove(dy > 0 ? 1 : 0);
+(function () { // gestures on the whole board card
+  var area = $('playArea');
+  var pts = new Map();          // active pointers
+  var g = null;                 // current single-finger gesture
+  var lastTap = 0, lastTapX = 0, lastTapY = 0, multi = null;
+  var SLOP = 10;                // px of movement before a touch stops being a tap
+  function threshold() { return Math.max(18, Math.min(34, game.cell * 0.55)); }
+  function ignore(e) { return e.target.closest('button, input, label, select, a, .banner'); }
+
+  area.addEventListener('pointerdown', function (e) {
+    if (ignore(e)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { area.setPointerCapture(e.pointerId); } catch (_) {}
+    $('playCanvas').focus({ preventScroll: true });
+    if (pts.size === 1) {
+      g = { id: e.pointerId, ax: e.clientX, ay: e.clientY, sx: e.clientX, sy: e.clientY,
+            t0: performance.now(), moved: false, swiped: false, lastDir: -1, lpTimer: 0 };
+      g.lpTimer = setTimeout(function () {        // long-press: reset
+        if (g && !g.moved && !g.swiped && pts.size === 1) {
+          g.swiped = true; resetGame(); haptic(30); toast('Reset');
+        }
+      }, 600);
+      multi = null;
+    } else {                                     // second finger: two-finger tap candidate
+      cancelSingle();
+      if (pts.size === 2) multi = { t0: performance.now(), moved: false };
+    }
+    e.preventDefault();
   });
+
+  area.addEventListener('pointermove', function (e) {
+    var p = pts.get(e.pointerId); if (!p) return;
+    if (multi && Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP * 2) multi.moved = true;
+    if (!g || g.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > SLOP) { g.moved = true; clearTimeout(g.lpTimer); }
+    var dx = e.clientX - g.ax, dy = e.clientY - g.ay, adx = Math.abs(dx), ady = Math.abs(dy);
+    if (Math.max(adx, ady) < threshold()) return;
+    // need a clear dominant axis so diagonal wobble doesn't misfire
+    if (Math.max(adx, ady) < 1.4 * Math.min(adx, ady)) return;
+    var dir = adx > ady ? (dx > 0 ? 3 : 2) : (dy > 0 ? 1 : 0);
+    g.ax = e.clientX; g.ay = e.clientY;          // re-anchor so a turn chains another move
+    if (dir === g.lastDir) return;               // continuing the same way does nothing
+    g.lastDir = dir; g.swiped = true;
+    tryMove(dir);
+  });
+
+  function end(e) {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (multi) {
+      if (pts.size === 0) {
+        if (!multi.moved && performance.now() - multi.t0 < 350) {
+          $('hintChk').checked = !$('hintChk').checked; drawPlay(); haptic(10);
+          toast($('hintChk').checked ? 'Hints on' : 'Hints off');
+        }
+        multi = null;
+      }
+      return;
+    }
+    if (!g || g.id !== e.pointerId) return;
+    clearTimeout(g.lpTimer);
+    var now = performance.now();
+    if (e.type === 'pointerup' && !g.moved && !g.swiped && now - g.t0 < 300) { // a tap
+      if (now - lastTap < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 40) {
+        lastTap = 0;
+        if (game.history.length) { undo(); haptic(10); toast('Undo'); }
+      } else { lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY; }
+    }
+    g = null;
+  }
+  function cancelSingle() { if (g) { clearTimeout(g.lpTimer); g = null; } }
+  area.addEventListener('pointerup', end);
+  area.addEventListener('pointercancel', end);
+  area.addEventListener('contextmenu', function (e) { if (!ignore(e)) e.preventDefault(); });
+  // iOS Safari: block pinch-zoom / double-tap-zoom gestures over the board
+  ['gesturestart', 'gesturechange', 'dblclick'].forEach(function (t) {
+    area.addEventListener(t, function (e) { e.preventDefault(); });
+  });
+  area.addEventListener('touchmove', function (e) { if (!ignore(e)) e.preventDefault(); }, { passive: false });
 })();
-$('resetBtn').onclick = function () { resetGame(); $('playCanvas').focus(); };
-$('undoBtn').onclick = function () { undo(); $('playCanvas').focus(); };
-$('hintChk').onchange = function () { drawPlay(); $('playCanvas').focus(); };
-$('replayBtn').onclick = function () { resetGame(); $('playCanvas').focus(); };
+function haptic(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (_) {} }
+var toastTimer = 0;
+function toast(msg) {
+  var t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 700);
+}
+$('resetBtn').onclick = function () { resetGame(); $('playCanvas').focus({ preventScroll: true }); };
+$('undoBtn').onclick = function () { undo(); $('playCanvas').focus({ preventScroll: true }); };
+$('hintChk').onchange = function () { drawPlay(); $('playCanvas').focus({ preventScroll: true }); };
+$('replayBtn').onclick = function () { resetGame(); $('playCanvas').focus({ preventScroll: true }); };
 $('nextBtn').onclick = function () {
   var sel = $('presetSel'), opts = sel.options;
   sel.selectedIndex = (sel.selectedIndex + 1) % opts.length;
@@ -865,7 +970,7 @@ window.addEventListener('resize', function () { resizePlay(); });
     var v = sel.value;
     if (v.indexOf('preset:') === 0) loadGame(PRESETS[v.slice(7)], v.slice(7));
     else if (v.indexOf('gen:') === 0) { var r = genStore[+v.slice(4)]; if (r) loadGame(r.text, r.name); }
-    $('playCanvas').focus();
+    $('playCanvas').focus({ preventScroll: true });
   };
 })();
 function readFileInput(input, cb) {
@@ -878,7 +983,7 @@ $('fileInput').onchange = function () { readFileInput(this, function (t, n) { if
 $('editBtn').onclick = function () { $('pasteCard').style.display = ''; $('pasteArea').focus(); };
 $('pasteCancel').onclick = function () { $('pasteCard').style.display = 'none'; };
 $('pasteLoad').onclick = function () {
-  if (loadGame($('pasteArea').value, 'custom maze')) { $('presetSel').selectedIndex = -1; $('pasteCard').style.display = 'none'; $('playCanvas').focus(); }
+  if (loadGame($('pasteArea').value, 'custom maze')) { $('presetSel').selectedIndex = -1; $('pasteCard').style.display = 'none'; $('playCanvas').focus({ preventScroll: true }); }
 };
 
 // ---------------- Solver ----------------
