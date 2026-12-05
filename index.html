@@ -92,6 +92,15 @@
     pointer-events: none; opacity: 0; transition: opacity .2s; white-space: nowrap; }
   .toast.show { opacity: 1; }
   .touch-only { display: none; }
+  .multi-only { display: none; }
+  body.multi .multi-only { display: block; }
+  body.multi .single-only { display: none; }
+  .touch-inline { display: none; }
+  @media (pointer: coarse) { .touch-inline { display: inline; } }
+  .replay { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .replay input[type=range] { flex: 1; min-width: 120px; }
+  #solvePath b.cur { background: var(--accent); color: var(--bg); border-radius: 4px; padding: 0 3px; }
+  #solvePath span.mv { cursor: pointer; white-space: nowrap; }
   @media (pointer: coarse) { .touch-only { display: block; } .no-touch { display: none; } }
   @media (max-width: 640px) {
     header { padding: 8px 12px; gap: 8px; }
@@ -135,7 +144,7 @@
     </div>
     <div class="row">
       <div class="card grow" id="playArea">
-        <div class="hud"><span>Moves: <b id="hudMoves">0</b></span><span id="hudName" class="muted"></span><span>Shortest: <b id="hudMin">&ndash;</b></span></div>
+        <div class="hud"><span>Moves: <b id="hudMoves">0</b></span><span><span id="hudName" class="muted"></span> <b id="hudLeft" style="color:var(--ok)"></b></span><span>Shortest: <b id="hudMin">&ndash;</b></span></div>
         <div class="canvas-wrap" id="playWrap">
           <canvas id="playCanvas" tabindex="0"></canvas>
           <div class="banner" id="winBanner">
@@ -160,6 +169,12 @@
             <p style="margin:0 0 6px"><b>Swipe</b> anywhere on the board to slide. Keep your finger down and change direction to chain moves.</p>
             <p style="margin:0"><b>Double-tap</b> to undo &middot; <b>long-press</b> to reset &middot; <b>two-finger tap</b> toggles hints.</p>
           </div>
+          <div class="small multi-only" style="margin:0 0 8px; padding:8px; background:var(--panel2); border-radius:6px">
+            <b>Several ice blocks:</b> slide one block at a time to put every block on its own goal (block A on goal a, and so on).
+            Blocks stop against rocks, edges and each other, and slide straight over goals.
+            <span class="touch-inline">Start a swipe on a block to slide it, or tap a block to select it.</span>
+            <span class="no-touch">Click a block, or press <kbd>Tab</kbd> / <kbd>1</kbd>&ndash;<kbd>9</kbd>, to choose which one slides.</span>
+          </div>
           <p class="small no-touch" style="margin:0"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to slide (or drag on the board).
             <kbd>R</kbd> reset, <kbd>U</kbd> / <kbd>Backspace</kbd> undo, <kbd>H</kbd> toggle hints.</p>
         </div>
@@ -167,7 +182,7 @@
           <h2>Maze info</h2>
           <dl class="stats" id="playStats"></dl>
         </div>
-        <div class="card small muted">
+        <div class="card small muted single-only">
           You slide until you hit a block or the edge. Sliding <em>over</em> the finish stops you on it.
           With hints on, each reachable spot shows how many moves remain to the finish; <span style="color:var(--bad)">!</span> marks a trap you can never escape.
         </div>
@@ -179,7 +194,7 @@
   <section class="tab" id="tab-solve">
     <div class="row">
       <div class="card grow">
-        <h2>Node map</h2>
+        <h2 id="solveHeading">Node map</h2>
         <div class="controls">
           <button class="btn" id="solveFromPlay">Use maze from Player</button>
           <label class="btn">Open .txt&hellip;<input type="file" id="solveFile" accept=".txt,text/plain" hidden></label>
@@ -188,10 +203,20 @@
         </div>
         <textarea id="solveText" rows="8" spellcheck="false" placeholder="Paste a maze here (_ space, 0 block, + start, = finish)"></textarea>
         <div class="canvas-wrap" style="margin-top:12px"><canvas id="solveCanvas"></canvas></div>
+        <div class="replay" id="replayBar" style="display:none">
+          <button class="btn" id="rpFirst" title="Start">&#9198;</button>
+          <button class="btn" id="rpPrev" title="Previous move">&#9664;</button>
+          <input type="range" id="rpSlider" min="0" value="0">
+          <button class="btn" id="rpNext" title="Next move">&#9654;</button>
+          <button class="btn" id="rpPlay" title="Play">&#9654;&#9654;</button>
+          <span class="small muted" id="rpLabel"></span>
+        </div>
         <div class="legend" style="margin-top:8px">
           <span><i style="background:var(--ok)"></i>start</span><span><i style="background:#ffb347"></i>finish (0)</span>
           <span><i style="background:#5cc8ff"></i>on a shortest path</span><span><i style="background:var(--bad)"></i>trap (!)</span>
         </div>
+        <p class="small muted" id="multiNote" style="display:none; margin:8px 0 0">With several ice blocks the solver searches every combination of block positions, so
+          there is no per-cell node map. Step through the shortest solution instead.</p>
       </div>
       <div class="side">
         <div class="card"><h2>Results</h2><dl class="stats" id="solveStats"></dl></div>
@@ -209,6 +234,7 @@
         <div class="form" id="genForm">
           <label for="g_gridwidth">gridwidth<small>number of columns</small></label><input type="number" id="g_gridwidth" min="2" max="256" value="20">
           <label for="g_gridlines">gridlines<small>number of rows</small></label><input type="number" id="g_gridlines" min="2" max="256" value="15">
+          <label for="g_blocks">blocks<small>number of ice blocks to slide (1&ndash;4)</small></label><input type="number" id="g_blocks" min="1" max="4" value="1">
           <label for="g_blockratio">blockratio<small>approx. fraction of cells that are blocks</small></label><input type="number" id="g_blockratio" min="0" max="1" step="0.01" value="0.15">
           <label for="g_minsteps">minsteps<small>minimum moves needed to solve</small></label><input type="number" id="g_minsteps" min="0" value="25">
           <label for="g_minjump">minjump<small>difficulty: minimum net jump</small></label><input type="number" id="g_minjump" step="0.5" value="22.5">
@@ -261,11 +287,22 @@
         at least <code>minsteps</code> moves to solve, a net jump of at least <code>minjump</code>, and (if <code>trapallowed</code> = 0) no traps.
         Each attempt randomises a maze and then modifies it up to <code>maxloops</code> times; up to <code>maxretries</code> attempts are made per maze.
         Generation runs in a background worker. Give a <code>seed</code> to reproduce a run.</p>
+      <h3>Several ice blocks</h3>
+      <p>A maze can have more than one ice block. You slide one block at a time (tap, click or swipe from a block to choose it,
+        or press <kbd>Tab</kbd> / <kbd>1</kbd>&ndash;<kbd>9</kbd>). Blocks stop against rocks, the edge and each other, and slide
+        straight over goals. The puzzle is solved when every block rests on its own goal at the same time. With hints on, the
+        selected block shows the steps left after each possible move, and a green dot marks blocks that have a best move.
+        The solver and the generator (<code>blocks</code> = 2&ndash;4) search the full space of block positions; net jump is
+        computed the same way over that space.</p>
       <h3>File format</h3>
       <pre class="ascii">_ -&gt; space
-0 -&gt; block
+0 -&gt; block (rock)
 + -&gt; start point
-= -&gt; finish</pre>
+= -&gt; finish
+
+Several ice blocks:
+A B C ... -&gt; ice blocks
+a b c ... -&gt; their goals</pre>
       <p class="muted small">Port of the original C programs (iceslidegen.c, iceslidesolver.c, iceslideplayer.c) to plain JavaScript.</p>
     </div>
   </section>
@@ -284,36 +321,63 @@ var Ice = (function () {
   var DIRNAMES = ['Up', 'Down', 'Left', 'Right'];
 
   // Parse a maze file. Width = run of valid characters on the first line (as in the C code).
+  // Original format: _ space, 0 block, + start, = finish.
+  // Multi-block extension: ice blocks A, B, C... with goals a, b, c... (+ is A and = is a).
+  function isMazeChar(c) { return SBSE.indexOf(c) >= 0 || /^[A-Za-z]$/.test(c); }
   function parseMaze(text) {
     var lines = String(text).replace(/\r/g, '').split('\n');
     while (lines.length && lines[lines.length - 1] === '') lines.pop();
     if (!lines.length) throw new Error('The maze is empty.');
     var w = 0;
-    while (w < lines[0].length && SBSE.indexOf(lines[0][w]) >= 0) w++;
+    while (w < lines[0].length && isMazeChar(lines[0][w])) w++;
     if (!w) throw new Error('The first line has no maze characters (_ 0 + =).');
     var h = lines.length;
     var grid = new Uint8Array(w * h);
-    var start = 0, end = 0, hasStart = false, hasEnd = false;
+    var blocks = {}, goals = {};
     for (var y = 0; y < h; y++) {
       var line = lines[y];
       for (var x = 0; x < w; x++) {
-        var c = line[x];
-        if (c === '0') grid[y * w + x] = 1;
-        else if (c === '+') { start = y * w + x; hasStart = true; }
-        else if (c === '=') { end = y * w + x; hasEnd = true; }
+        var c = line[x], p = y * w + x;
+        if (c === '0') grid[p] = 1;
+        else if (c === '+') c = 'A';
+        else if (c === '=') c = 'a';
+        if (c && /^[A-Z]$/.test(c)) { if (c in blocks) throw new Error('Ice block ' + c + ' appears twice.'); blocks[c] = p; }
+        else if (c && /^[a-z]$/.test(c)) { if (c in goals) throw new Error('Goal ' + c + ' appears twice.'); goals[c] = p; }
       }
     }
-    return { w: w, h: h, grid: grid, start: start, end: end, hasStart: hasStart, hasEnd: hasEnd };
+    var letters = Object.keys(blocks).concat(Object.keys(goals).map(function (g) { return g.toUpperCase(); }))
+      .filter(function (v, i, arr) { return arr.indexOf(v) === i; }).sort();
+    var m = { w: w, h: h, grid: grid, starts: [], goals: [], hasStart: true, hasEnd: true };
+    if (letters.length <= 1) {
+      // single-block maze: missing start/finish default to 0,0 like the C code
+      var L = letters[0] || 'A';
+      m.hasStart = L in blocks; m.hasEnd = L.toLowerCase() in goals;
+      m.starts = [m.hasStart ? blocks[L] : 0]; m.goals = [m.hasEnd ? goals[L.toLowerCase()] : 0];
+    } else {
+      letters.forEach(function (L) {
+        if (!(L in blocks)) throw new Error('Goal ' + L.toLowerCase() + ' has no ice block ' + L + '.');
+        if (!(L.toLowerCase() in goals)) throw new Error('Ice block ' + L + ' has no goal ' + L.toLowerCase() + '.');
+        m.starts.push(blocks[L]); m.goals.push(goals[L.toLowerCase()]);
+      });
+    }
+    m.n = m.starts.length; m.start = m.starts[0]; m.end = m.goals[0];
+    return m;
   }
 
   function mazeToText(m) {
+    var multi = m.n > 1, cells = {};
+    if (multi) {
+      m.goals.forEach(function (g, i) { cells[g] = String.fromCharCode(97 + i); });
+      m.starts.forEach(function (st, i) { cells[st] = String.fromCharCode(65 + i); });
+    }
     var out = [];
     for (var y = 0; y < m.h; y++) {
       var row = '';
       for (var x = 0; x < m.w; x++) {
         var p = y * m.w + x;
-        if (p === m.start) row += SBSE[2];
-        else if (p === m.end) row += SBSE[3];
+        if (multi && cells[p]) row += cells[p];
+        else if (!multi && p === m.start) row += SBSE[2];
+        else if (!multi && p === m.end) row += SBSE[3];
         else row += m.grid[p] ? SBSE[1] : SBSE[0];
       }
       out.push(row);
@@ -322,7 +386,8 @@ var Ice = (function () {
   }
 
   function cloneMaze(m) {
-    return { w: m.w, h: m.h, grid: new Uint8Array(m.grid), start: m.start, end: m.end, hasStart: true, hasEnd: true };
+    return { w: m.w, h: m.h, grid: new Uint8Array(m.grid), start: m.start, end: m.end, n: m.n,
+             starts: m.starts.slice(), goals: m.goals.slice(), hasStart: true, hasEnd: true };
   }
 
   // Slide from p in direction dir. Stops at blocks, edges, or when passing the endpoint.
@@ -342,7 +407,8 @@ var Ice = (function () {
   // Equivalent of stepcalculations(): builds the node graph reachable from the start
   // (node 0 = start; the finish is not expanded), computes rsteps = steps to finish
   // (-1 = trap), then trap existence and net jump.
-  function analyze(m) {
+  function analyze(m, opts) {
+    if (m.n > 1) return analyzeMulti(m, opts);
     var size = m.w * m.h;
     var idx = new Int32Array(size).fill(-1);
     var pts = [m.start];
@@ -381,7 +447,7 @@ var Ice = (function () {
       }
     }
 
-    var res = { maze: m, pts: pts, idx: idx, nb: nb, rs: rs, numnodes: n,
+    var res = { maze: m, pts: pts, idx: idx, nb: nb, rs: rs, numnodes: n, deg: 4,
                 minsteps: rs[0], trapexist: 0, netjump: 0 };
     if (res.minsteps === -1) { res.trapexist = -1; res.netjump = -1; return res; }
     for (i = 0; i < n; i++) if (rs[i] === -1) { res.trapexist = 1; break; }
@@ -391,13 +457,13 @@ var Ice = (function () {
 
   // Net jump difficulty measure (calcnodejump / netjump / calcnetjump from the C code).
   function calcnetjump(a) {
-    var rs = a.rs, nb = a.nb, counted = new Uint8Array(a.numnodes), countednodes = 0;
+    var rs = a.rs, nb = a.nb, D = a.deg, counted = new Uint8Array(a.numnodes), countednodes = 0;
     function calcnodejump(c) {
       if (rs[c] === 0) return 0;
       var sum = 0;
       countednodes++;
-      for (var d = 0; d < 4; d++) {
-        var t = nb[c * 4 + d];
+      for (var d = 0; d < D; d++) {
+        var t = nb[c * D + d];
         if (t < 0) continue;
         if (rs[t] === -1) sum += 5;          // reachable trap node
         else sum += rs[t] - rs[c];
@@ -410,8 +476,8 @@ var Ice = (function () {
       counted[c] = 1;
       countednodes++;
       var sum = 0;
-      for (var d = 0; d < 4; d++) {
-        var t = nb[c * 4 + d];
+      for (var d = 0; d < D; d++) {
+        var t = nb[c * D + d];
         if (t < 0) continue;
         if (rs[t] === -1) sum += 10;         // trap reachable from main path
         else {
@@ -427,17 +493,124 @@ var Ice = (function () {
     return Math.fround(Math.fround(total * a.minsteps) / countednodes);
   }
 
-  // Shortest solution as a list of directions.
-  function solutionPath(a) {
-    if (a.minsteps < 0) return null;
-    var path = [], c = 0;
+  // Shortest solution as a list of move codes: block * 4 + dir (block is always 0 for one block).
+  function solutionPath(a, from) {
+    if (a.overflow) return null;
+    var c = from || 0;
+    if (a.rs[c] < 0) return null;
+    var path = [], D = a.deg;
     while (a.rs[c] > 0) {
-      for (var d = 0; d < 4; d++) {
-        var t = a.nb[c * 4 + d];
-        if (t >= 0 && a.rs[t] === a.rs[c] - 1) { path.push(d); c = t; break; }
+      for (var e = 0; e < D; e++) {
+        var t = a.nb[c * D + e];
+        if (t >= 0 && a.rs[t] === a.rs[c] - 1) { path.push(e); c = t; break; }
       }
     }
     return path;
+  }
+
+  // ---------------- Multiple ice blocks ----------------
+  // Slide block i of the state `pos`. Rocks, edges and other blocks stop it; goals do not.
+  function slideMulti(m, pos, i, dir) {
+    var w = m.w, h = m.h, grid = m.grid, n = pos.length, p = pos[i];
+    var x = p % w, y = (p - x) / w, dx = DX[dir], dy = DY[dir], moved = false;
+    for (;;) {
+      var nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) break;
+      var np = ny * w + nx;
+      if (grid[np]) break;
+      var hit = false;
+      for (var j = 0; j < n; j++) if (j !== i && pos[j] === np) { hit = true; break; }
+      if (hit) break;
+      x = nx; y = ny; moved = true;
+    }
+    return moved ? y * w + x : -1;
+  }
+
+  // Generic move used by the player: returns the new position of block i, or -1.
+  function moveBlock(m, pos, i, dir) {
+    return m.n > 1 ? slideMulti(m, pos, i, dir) : dirmove(m, pos[0], dir);
+  }
+
+  // State-space search: a state is the positions of all blocks; edges are single slides
+  // (block * 4 + dir). The all-on-goals state is terminal, like the finish in the original.
+  function exploreStates(m, maxStates, terminalKey) {
+    var n = m.n, S = m.w * m.h, D = 4 * n, pw = [1];
+    for (var i = 1; i < n; i++) pw.push(pw[i - 1] * S);
+    if (pw[n - 1] * S > 9007199254740991) throw new Error('Too many ice blocks for a grid this size.');
+    function key(pos) { var k = 0; for (var i = 0; i < n; i++) k += pos[i] * pw[i]; return k; }
+    var cap = 1 << 12, states = new Int32Array(cap * n), nb = new Int32Array(cap * D), depth = new Int32Array(cap);
+    var map = new Map(), count = 0, overflow = false;
+    function add(pos, dep) {
+      if (count === cap) {
+        cap *= 2;
+        var s2 = new Int32Array(cap * n); s2.set(states); states = s2;
+        var n2 = new Int32Array(cap * D); n2.set(nb); nb = n2;
+        var d2 = new Int32Array(cap); d2.set(depth); depth = d2;
+      }
+      states.set(pos, count * n); depth[count] = dep; map.set(key(pos), count);
+      return count++;
+    }
+    add(m.starts, 0);
+    var cur = new Array(n);
+    for (var s = 0; s < count; s++) {
+      for (i = 0; i < n; i++) cur[i] = states[s * n + i];
+      if (terminalKey !== undefined && key(cur) === terminalKey) { nb.fill(-1, s * D, s * D + D); continue; }
+      for (var b = 0; b < n; b++) for (var d = 0; d < 4; d++) {
+        var np = slideMulti(m, cur, b, d), e = s * D + b * 4 + d;
+        if (np < 0) { nb[e] = -1; continue; }
+        var old = cur[b]; cur[b] = np;
+        var k = key(cur), t = map.get(k);
+        if (t === undefined) {
+          if (count >= maxStates) { overflow = true; cur[b] = old; nb[e] = -1; continue; }
+          t = add(cur, depth[s] + 1);
+        }
+        cur[b] = old; nb[e] = t;
+      }
+      if (overflow) break;
+    }
+    return { n: n, D: D, count: count, states: states, nb: nb.subarray(0, count * D), depth: depth,
+             map: map, key: key, overflow: overflow };
+  }
+
+  function analyzeMulti(m, opts) {
+    var maxStates = (opts && opts.maxStates) || 2000000;
+    var S = m.w * m.h, goalKey = 0, pw = 1;
+    for (var i = 0; i < m.n; i++) { goalKey += m.goals[i] * pw; pw *= S; }
+    var g = exploreStates(m, maxStates, goalKey);
+    return finishMulti(m, g, goalKey);
+  }
+
+  function finishMulti(m, g, goalKey) {
+    var n = g.count, D = g.D, nb = g.nb;
+    var res = { maze: m, multi: true, states: g.states, nb: nb, numnodes: n, deg: D, map: g.map, key: g.key,
+                rs: new Int32Array(n).fill(-1), minsteps: -1, trapexist: -1, netjump: -1, overflow: g.overflow };
+    if (g.overflow) { res.minsteps = null; res.trapexist = null; res.netjump = null; return res; }
+    var goal = g.map.get(goalKey);
+    if (goal !== undefined) {
+      var rcount = new Int32Array(n + 1), i;
+      for (i = 0; i < n * D; i++) if (nb[i] >= 0) rcount[nb[i] + 1]++;
+      for (i = 0; i < n; i++) rcount[i + 1] += rcount[i];
+      var rfill = rcount.slice(0, n), radj = new Int32Array(rcount[n]);
+      for (i = 0; i < n * D; i++) if (nb[i] >= 0) radj[rfill[nb[i]]++] = (i / D) | 0;
+      var rs = res.rs, queue = new Int32Array(n), qh = 0, qt = 0;
+      rs[goal] = 0; queue[qt++] = goal;
+      while (qh < qt) {
+        var c = queue[qh++];
+        for (var k = rcount[c]; k < rcount[c + 1]; k++) if (rs[radj[k]] < 0) { rs[radj[k]] = rs[c] + 1; queue[qt++] = radj[k]; }
+      }
+    }
+    res.minsteps = res.rs[0];
+    if (res.minsteps === -1) return res;
+    res.trapexist = 0;
+    for (i = 0; i < n; i++) if (res.rs[i] === -1) { res.trapexist = 1; break; }
+    res.netjump = calcnetjump(res);
+    return res;
+  }
+
+  // Index of the state with these block positions, or -1 if it isn't in the analysis.
+  function stateIndex(a, pos) {
+    if (!a.multi) { var t = a.idx[pos[0]]; return t === undefined ? -1 : t; }
+    var t2 = a.map.get(a.key(pos)); return t2 === undefined ? -1 : t2;
   }
 
   var RSTEP_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -445,6 +618,7 @@ var Ice = (function () {
 
   // printnodemap() + the summary printed by the solver.
   function solverReport(a) {
+    if (a.multi) return solverReportMulti(a);
     var m = a.maze, lines = [], bar = ' @' + '-'.repeat(m.w) + '@';
     lines.push('', bar);
     for (var y = 0; y < m.h; y++) {
@@ -464,7 +638,26 @@ var Ice = (function () {
     lines.push('NET JUMP: ' + fmtFloat(a.netjump));
     return lines.join('\n');
   }
-  function fmtFloat(v) { return isNaN(v) ? 'nan' : v.toFixed(6); }
+  function solverReportMulti(a) {
+    var m = a.maze, lines = [], bar = ' @' + '-'.repeat(m.w) + '@', txt = mazeToText(m).split('\n');
+    lines.push('', bar);
+    txt.forEach(function (row) { lines.push(' |' + row.replace(/_/g, ' ').replace(/0/g, '#') + '|'); });
+    lines.push(bar, '');
+    lines.push('MAP SIZE:   ' + m.w + ', ' + m.h);
+    lines.push('ICE BLOCKS: ' + m.n);
+    m.starts.forEach(function (st, i) {
+      var L = String.fromCharCode(65 + i);
+      lines.push('  ' + L + ': ' + (st % m.w) + ', ' + Math.floor(st / m.w) + '  ->  ' + L.toLowerCase() + ': ' +
+                 (m.goals[i] % m.w) + ', ' + Math.floor(m.goals[i] / m.w));
+    });
+    lines.push('STATES:     ' + a.numnodes + (a.overflow ? ' (limit reached)' : ''), '');
+    if (a.overflow) { lines.push('TOO MANY STATES TO SOLVE'); return lines.join('\n'); }
+    lines.push('SOLUTION STEPS: ' + a.minsteps);
+    lines.push('TRAPS EXIST: ' + a.trapexist);
+    lines.push('NET JUMP: ' + fmtFloat(a.netjump));
+    return lines.join('\n');
+  }
+  function fmtFloat(v) { return v === null || v === undefined ? '–' : isNaN(v) ? 'nan' : v.toFixed(6); }
 
   // ---------------- RNG ----------------
   function makeRng(seed) {
@@ -489,7 +682,7 @@ var Ice = (function () {
     var thousand = Math.trunc(Math.fround(blockratio) * 1000);
     var grid = new Uint8Array(w * h);
     for (var i = 0; i < w * h; i++) grid[i] = rng.int(1000) < thousand ? 1 : 0;
-    var m = { w: w, h: h, grid: grid, hasStart: true, hasEnd: true };
+    var m = { w: w, h: h, n: 1, grid: grid, hasStart: true, hasEnd: true };
     // C picks x then y for each point
     var sx = rng.int(w), sy = rng.int(h), ex = rng.int(w), ey = rng.int(h);
     m.start = sy * w + sx; m.end = ey * w + ex;
@@ -584,29 +777,157 @@ var Ice = (function () {
     return !((P.trapallowed === 0 && a.trapexist === 1) || a.netjump < P.minjump || a.minsteps < P.minsteps);
   }
 
+  // ---- Multi-block generation ----
+  // Goals don't affect movement here, so the reachable states depend only on the grid and
+  // the starting blocks. Each attempt explores them once, picks a far-away state as the goal
+  // configuration (so the puzzle is solvable with at least minsteps moves), and then checks
+  // traps and net jump. Failing that, it reshapes the grid or moves the starting blocks,
+  // in the spirit of modifymaze().
+  function randomFreeCells(rng, m, k, avoid) {
+    var out = [], tries = 0;
+    while (out.length < k && tries++ < 5000) {
+      var p = rng.int(m.w) + rng.int(m.h) * m.w;
+      if (m.grid[p] || out.indexOf(p) >= 0 || (avoid && avoid.indexOf(p) >= 0)) continue;
+      out.push(p);
+    }
+    return out.length === k ? out : null;
+  }
+  function generateMultiOne(rng, P) {
+    var w = P.gridwidth, h = P.gridlines, N = P.blocks, maxStates = P.maxstates || 200000;
+    var thousand = Math.trunc(Math.fround(P.blockratio) * 1000);
+    var m = { w: w, h: h, n: N, grid: new Uint8Array(w * h), hasStart: true, hasEnd: true };
+    for (var i = 0; i < w * h; i++) m.grid[i] = rng.int(1000) < thousand ? 1 : 0;
+    m.starts = randomFreeCells(rng, m, N);
+    if (!m.starts) { m.grid.fill(0); m.starts = randomFreeCells(rng, m, N); }
+    m.goals = m.starts.slice(); // placeholder until a goal state is chosen
+    var best = null;
+    for (var loop = 0; loop < P.maxloops; loop++) {
+      var g = exploreStates(m, maxStates, undefined);
+      var cands = [], deepest = 0;
+      if (!g.overflow) {
+        for (var s = 1; s < g.count; s++) {
+          if (g.depth[s] > g.depth[deepest]) deepest = s;
+          if (g.depth[s] < P.minsteps) continue;
+          var ok = true;                 // goal cells must not overlap starting blocks (file format)
+          for (var b = 0; b < N && ok; b++) if (m.starts.indexOf(g.states[s * N + b]) >= 0) ok = false;
+          if (ok) cands.push(s);
+        }
+      }
+      var trapIssue = false, rev = cands.length ? reverseAdj(g) : null;
+      for (var t = 0; t < 12 && cands.length; t++) {
+        var pick = cands.splice(rng.int(cands.length), 1)[0];
+        var q = quickEval(g, rev, pick);
+        var goals = Array.prototype.slice.call(g.states.subarray(pick * N, pick * N + N));
+        if (!best || q.minsteps > best.steps) { m.goals = goals; best = { steps: q.minsteps, m: cloneMaze(m) }; }
+        if (meets(q, P)) {
+          m.goals = goals;
+          var a = analyzeMulti(m, { maxStates: maxStates }); // exact final figures
+          if (meets(a, P)) return { m: m, a: a, ok: true };
+        }
+        if (P.trapallowed === 0 && q.trapexist === 1) trapIssue = true;
+      }
+      // modify: reshape the grid, or move the starting blocks to a far reachable state
+      var choice = rng.int(3);
+      if (g.overflow) {                 // too open to analyse: add rocks
+        for (var add = 0; add < (w + h) >> 1; add++) {
+          var cell = randomFreeCells(rng, m, 1, m.starts);
+          if (cell) m.grid[cell[0]] = 1;
+        }
+      } else if (trapIssue || choice === 0) {
+        gridchangesplashMulti(rng, w + h, m);
+      } else if (choice === 1 && deepest > 0) {
+        m.starts = Array.prototype.slice.call(g.states.subarray(deepest * N, deepest * N + N));
+      } else {
+        var s2 = g.count > 1 ? 1 + rng.int(g.count - 1) : 0;
+        if (s2) m.starts = Array.prototype.slice.call(g.states.subarray(s2 * N, s2 * N + N));
+        else gridchangesplashMulti(rng, w + h, m);
+      }
+    }
+    if (best) return { m: best.m, a: analyzeMulti(best.m, { maxStates: maxStates }), ok: false };
+    m.goals = m.starts.slice(); // nothing workable found
+    return { m: m, a: analyzeMulti(m, { maxStates: maxStates }), ok: false };
+  }
+  // Quick check of goal state `goal` using a full exploration g: reverse BFS that ignores
+  // moves out of the goal (it is terminal), then traps over the states reachable from the
+  // start without passing through it. Net jump never looks past a goal, so it is exact.
+  function quickEval(g, rev, goal) {
+    var n = g.count, D = g.D, nb = g.nb, rs = new Int32Array(n).fill(-1), queue = new Int32Array(n), qh = 0, qt = 0;
+    rs[goal] = 0; queue[qt++] = goal;
+    while (qh < qt) {
+      var c = queue[qh++];
+      for (var k = rev.start[c]; k < rev.start[c + 1]; k++) {
+        var s = rev.adj[k];
+        if (s !== goal && rs[s] < 0) { rs[s] = rs[c] + 1; queue[qt++] = s; }
+      }
+    }
+    var a = { rs: rs, nb: nb, deg: D, numnodes: n, minsteps: rs[0], trapexist: 0, netjump: 0 };
+    if (a.minsteps < 0) { a.trapexist = -1; a.netjump = -1; return a; }
+    var seen = new Uint8Array(n); qh = 0; qt = 0; queue[qt++] = 0; seen[0] = 1;
+    while (qh < qt) {
+      c = queue[qh++];
+      if (rs[c] === -1) { a.trapexist = 1; break; }
+      if (c === goal) continue;
+      for (var e = c * D; e < c * D + D; e++) { var t = nb[e]; if (t >= 0 && !seen[t]) { seen[t] = 1; queue[qt++] = t; } }
+    }
+    a.netjump = calcnetjump(a);
+    return a;
+  }
+  function reverseAdj(g) {
+    var n = g.count, D = g.D, nb = g.nb, start = new Int32Array(n + 1), i;
+    for (i = 0; i < n * D; i++) if (nb[i] >= 0) start[nb[i] + 1]++;
+    for (i = 0; i < n; i++) start[i + 1] += start[i];
+    var fill = start.slice(0, n), adj = new Int32Array(start[n]);
+    for (i = 0; i < n * D; i++) if (nb[i] >= 0) adj[fill[nb[i]]++] = (i / D) | 0;
+    return { start: start, adj: adj };
+  }
+
+  function gridchangesplashMulti(rng, splashnum, m) {
+    var w = m.w, h = m.h, grid = m.grid;
+    for (var i = 0; i < splashnum; i++) {
+      var p, loops;
+      for (loops = 0; loops < 50; loops++) {
+        p = rng.int(w) + rng.int(h) * w;
+        if (grid[p] === 0 && m.starts.indexOf(p) < 0) { grid[p] = 1; break; }
+      }
+      for (loops = 0; loops < 50; loops++) {
+        p = rng.int(w) + rng.int(h) * w;
+        if (grid[p] === 1) { grid[p] = 0; break; }
+      }
+    }
+  }
+
   // Generator over the whole run: yields {type:'retry'} after each attempt and
   // {type:'maze'} when a file is complete.
   function* generateAll(P, seed) {
-    var rng = makeRng(seed);
+    var rng = makeRng(seed), multi = P.blocks > 1;
     for (var file = 0; file < P.filestogenerate; file++) {
-      var m, a, retries = 0, ok = false;
+      var m, a, retries = 0, ok = false, bestM = null, bestA = null;
       while (retries < P.maxretries) {
-        m = generatemaze(rng, P.blockratio, P.gridwidth, P.gridlines);
-        modifymaze(rng, m, P);
-        a = analyze(m);
+        if (multi) {
+          var r = generateMultiOne(rng, P);
+          m = r.m; a = r.a; ok = r.ok;
+          if (!ok && (!bestA || a.minsteps > bestA.minsteps)) { bestM = m; bestA = a; }
+        } else {
+          m = generatemaze(rng, P.blockratio, P.gridwidth, P.gridlines);
+          modifymaze(rng, m, P);
+          m.n = 1; m.starts = [m.start]; m.goals = [m.end];
+          a = analyze(m);
+          ok = meets(a, P);
+        }
         retries++;
-        if (meets(a, P)) { ok = true; break; }
+        if (ok) break;
         yield { type: 'retry', file: file, retries: retries };
       }
+      if (multi && !ok && bestM) { m = bestM; a = bestA; }
       yield { type: 'maze', file: file, retries: retries - 1, ok: ok, text: mazeToText(m),
               minsteps: a.minsteps, trapexist: a.trapexist, netjump: a.netjump,
-              start: [m.start % m.w, Math.floor(m.start / m.w)], end: [m.end % m.w, Math.floor(m.end / m.w)] };
+              blocks: m.n, states: a.numnodes };
     }
   }
 
   return { SBSE: SBSE, DX: DX, DY: DY, DIRNAMES: DIRNAMES, parseMaze: parseMaze, mazeToText: mazeToText,
            cloneMaze: cloneMaze, dirmove: dirmove, analyze: analyze, solutionPath: solutionPath,
-           solverReport: solverReport, rstepChar: rstepChar, fmtFloat: fmtFloat, makeRng: makeRng,
+           solverReport: solverReport, moveBlock: moveBlock, slideMulti: slideMulti, stateIndex: stateIndex, rstepChar: rstepChar, fmtFloat: fmtFloat, makeRng: makeRng,
            generateAll: generateAll };
 })();
 </script>
@@ -646,7 +967,12 @@ var PRESETS = {
  "gen10x10maze1": "0_________\n_+________\n_0=__0__0_\n___0_____0\n_____0____\n__________\n0________0\n____0_____\n__________\n______0__0",
  "gen20x15maze1": "___0_____0__0_0_____\n____0_______________\n________0_0_________\n__0______0____0_____\n__00__________0_0___\n______0_0__0_____00_\n0___________________\n____=_______________\n0_0_________________\n__0_________0_______\n__0_____0______00___\n_0_____0________0__0\n___0_0_0____________\n__0______0__________\n____0___0__0__0____+",
  "gen20x20maze1": "_0_______0__0_______\n__0______0__________\n______________0_0___\n_0___0___0__0__0____\n+____________0______\n0_______________0___\n0_0__________0______\n___________0_0______\n_0__________________\n____0________0___0__\n0__=0_______________\n_0____________0____0\n________0________0__\n_______________0____\n______0______0_____0\n__0_00_0_0_0_______0\n____0_00____0__0__0_\n___0____________0___\n________00__________\n000_______0_________",
- "gen30x20maze1": "_0____00_________0____________\n__0_____00_0__________________\n___0________0______0____0_____\n___0____________________0_____\n_________0__________0__00____0\n0__0_______0______00__________\n______0________0_00+0_____0___\n0__0__0_____0__0__0__0_0_____=\n__0________00_____00_0________\n0__0__0______________0____0___\n__0__0_00______00_0_0__0______\n______0___0____0___________0__\n0__0__0________0____00__0__0__\n0___0___________0______0_0____\n_0_0_0__0______0___0______0___\n_____________000______________\n____________0_0________0____0_\n____0__0________0__0____0_____\n______0_________00____________\n________0____0______________0_"
+ "gen30x20maze1": "_0____00_________0____________\n__0_____00_0__________________\n___0________0______0____0_____\n___0____________________0_____\n_________0__________0__00____0\n0__0_______0______00__________\n______0________0_00+0_____0___\n0__0__0_____0__0__0__0_0_____=\n__0________00_____00_0________\n0__0__0______________0____0___\n__0__0_00______00_0_0__0______\n______0___0____0___________0__\n0__0__0________0____00__0__0__\n0___0___________0______0_0____\n_0_0_0__0______0___0______0___\n_____________000______________\n____________0_0________0____0_\n____0__0________0__0____0_____\n______0_________00____________\n________0____0______________0_",
+ "2 blocks - intro": "_0_0_B__\n_0___0a_\n0__b___0\n__0__0__\n__0____0\n_A__0___\n0_______",
+ "2 blocks - medium": "______0_____\n__0___0__0__\n__0_00______\n_0_________a\n_00______00_\n__B_____00_0\n____0__0__0_\nA___________\n__00_b__0___",
+ "3 blocks - small": "__0_0___0\n____00___\n__0____0_\n_0_CaB0__\n_____0A__\n_b_______\n0____0___\n________c",
+ "3 blocks - medium": "0______00____c\n0___00____00__\n0b0_00__0__00_\n00000000_00___\n000_000A__00_0\n____000___0___\n0_0_0__0___a_B\n_0__00_00___00\n________000__0\n_0_____0__C_0_",
+ "4 blocks": "000_00____\n_0_0c0_a_0\n__0C_00___\n_0000B____\n0__00d0D__\n_0__0_000_\n0___0__A0_\n___0_0b___\n___0_000__"
 };
 
 var $ = function (id) { return document.getElementById(id); };
@@ -665,10 +991,15 @@ function showTab(name) { document.querySelector('nav button[data-tab="' + name +
 // ---------------- Drawing ----------------
 var COLORS = { ice: '#cfeeff', ice2: '#bfe6fb', rock: '#3d4b57', rockTop: '#55656f', rockEdge: '#26313a',
   border: '#7aa7c2', goal: '#ffb347', player: '#ff5f7e', start: '#6fdc8c', trap: '#ff7a7a', path: '#5cc8ff' };
+var BLOCK_COLORS = ['#ff4d6d', '#7b5cff', '#ff9f1c', '#12a594', '#3a86ff', '#7cb518', '#d63af9', '#a0522d'];
+function blockColor(i) { return BLOCK_COLORS[i % BLOCK_COLORS.length]; }
+function letter(i) { return String.fromCharCode(65 + i); }
 
+// opts: blocks (positions; default none), anim {i,x,y}, sel (selected block), analysis (one-block
+// node map), pathNodes, markStart, hints [{p, text, good}], bestBlocks (Set of block indexes)
 function drawMaze(ctx, m, cell, opts) {
   opts = opts || {};
-  var w = m.w, h = m.h;
+  var w = m.w, h = m.h, multi = m.n > 1;
   ctx.save();
   ctx.clearRect(0, 0, w * cell, h * cell);
   for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
@@ -685,43 +1016,85 @@ function drawMaze(ctx, m, cell, opts) {
       }
     }
   }
-  // overlays (node map)
-  var a = opts.analysis;
-  if (a) {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  var mono = 'px ui-monospace, Menlo, Consolas, monospace';
+  // one-block node map
+  var a = opts.analysis, labelled = a && !a.multi && opts.labels !== false && cell >= 11;
+  if (a && !a.multi) {
     var onPath = opts.pathNodes;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '600 ' + Math.round(cell * .55) + 'px ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '600 ' + Math.round(cell * .55) + mono;
     for (var i = 0; i < a.numnodes; i++) {
       var q = a.pts[i], qx = (q % w) * cell, qy = Math.floor(q / w) * cell, r = a.rs[i];
       if (onPath && onPath.has(i)) { ctx.fillStyle = 'rgba(92,200,255,.45)'; ctx.fillRect(qx, qy, cell, cell); }
       if (r === -1) { ctx.fillStyle = 'rgba(255,122,122,.55)'; ctx.fillRect(qx, qy, cell, cell); }
-      if (opts.labels !== false && cell >= 11) {
-        ctx.fillStyle = r === -1 ? '#8a0000' : '#0b3550';
-        ctx.fillText(Ice.rstepChar(r), qx + cell / 2, qy + cell / 2 + 1);
-      }
+      if (labelled) { ctx.fillStyle = r === -1 ? '#8a0000' : '#0b3550'; ctx.fillText(Ice.rstepChar(r), qx + cell / 2, qy + cell / 2 + 1); }
     }
   }
-  // goal
-  var gx = (m.end % w) * cell, gy = Math.floor(m.end / w) * cell;
-  if (!(a && opts.labels !== false && cell >= 11)) {
-    ctx.fillStyle = COLORS.goal; ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * .36, 0, 7); ctx.fill();
-    ctx.fillStyle = '#7a4a00'; ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * .16, 0, 7); ctx.fill();
-  } else {
-    ctx.strokeStyle = COLORS.goal; ctx.lineWidth = Math.max(2, cell * .12);
-    ctx.strokeRect(gx + ctx.lineWidth / 2, gy + ctx.lineWidth / 2, cell - ctx.lineWidth, cell - ctx.lineWidth);
-  }
-  if (opts.markStart) {
+  // goals
+  var lw = Math.max(2, cell * .1);
+  m.goals.forEach(function (g, i) {
+    var gx = (g % w) * cell, gy = Math.floor(g / w) * cell;
+    if (!multi) {
+      if (!labelled) {
+        ctx.fillStyle = COLORS.goal; ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * .36, 0, 7); ctx.fill();
+        ctx.fillStyle = '#7a4a00'; ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * .16, 0, 7); ctx.fill();
+      } else {
+        ctx.strokeStyle = COLORS.goal; ctx.lineWidth = Math.max(2, cell * .12);
+        ctx.strokeRect(gx + ctx.lineWidth / 2, gy + ctx.lineWidth / 2, cell - ctx.lineWidth, cell - ctx.lineWidth);
+      }
+    } else {
+      var col = blockColor(i);
+      ctx.fillStyle = col + '33'; ctx.fillRect(gx, gy, cell, cell);
+      ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash([cell * .18, cell * .1]);
+      ctx.strokeRect(gx + lw / 2 + 1, gy + lw / 2 + 1, cell - lw - 2, cell - lw - 2); ctx.setLineDash([]);
+      if (cell >= 10) { ctx.fillStyle = col; ctx.font = '700 ' + Math.round(cell * .5) + mono; ctx.fillText(letter(i).toLowerCase(), gx + cell / 2, gy + cell / 2 + 1); }
+    }
+  });
+  if (opts.markStart && !multi) {
     var sx = (m.start % w) * cell, sy = Math.floor(m.start / w) * cell;
     ctx.strokeStyle = COLORS.start; ctx.lineWidth = Math.max(2, cell * .12);
     ctx.strokeRect(sx + ctx.lineWidth / 2, sy + ctx.lineWidth / 2, cell - ctx.lineWidth, cell - ctx.lineWidth);
   }
-  if (opts.player) {
-    var pl = opts.player;
-    ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(pl.x * cell + cell / 2, pl.y * cell + cell * .78, cell * .3, cell * .1, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = COLORS.player; ctx.beginPath(); ctx.arc(pl.x * cell + cell / 2, pl.y * cell + cell / 2, cell * .34, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffffffb0'; ctx.beginPath(); ctx.arc(pl.x * cell + cell * .4, pl.y * cell + cell * .4, cell * .1, 0, 7); ctx.fill();
+  // move hints (multi): destination labels for the selected block
+  (opts.hints || []).forEach(function (hn) {
+    var hx = (hn.p % w) * cell, hy = Math.floor(hn.p / w) * cell;
+    ctx.fillStyle = hn.good ? 'rgba(111,220,140,.55)' : hn.text === '!' ? 'rgba(255,122,122,.55)' : 'rgba(255,255,255,.55)';
+    roundRect(ctx, hx + cell * .12, hy + cell * .12, cell * .76, cell * .76, cell * .2); ctx.fill();
+    ctx.fillStyle = hn.text === '!' ? '#8a0000' : '#0b3550'; ctx.font = '700 ' + Math.round(cell * .42) + mono;
+    ctx.fillText(hn.text, hx + cell / 2, hy + cell / 2 + 1);
+  });
+  // blocks
+  var blocks = opts.blocks;
+  if (blocks) for (var b = 0; b < blocks.length; b++) {
+    var bx, by;
+    if (opts.anim && opts.anim.i === b) { bx = opts.anim.x; by = opts.anim.y; }
+    else { bx = blocks[b] % w; by = Math.floor(blocks[b] / w); }
+    if (!multi) drawPlayer(ctx, bx, by, cell);
+    else drawIceBlock(ctx, bx, by, cell, b, opts.sel === b, !opts.anim && blocks[b] === m.goals[b], opts.bestBlocks && opts.bestBlocks.has(b));
   }
   ctx.restore();
+}
+function drawPlayer(ctx, x, y, cell) {
+  ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(x * cell + cell / 2, y * cell + cell * .78, cell * .3, cell * .1, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = COLORS.player; ctx.beginPath(); ctx.arc(x * cell + cell / 2, y * cell + cell / 2, cell * .34, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffffffb0'; ctx.beginPath(); ctx.arc(x * cell + cell * .4, y * cell + cell * .4, cell * .1, 0, 7); ctx.fill();
+}
+function drawIceBlock(ctx, x, y, cell, i, selected, home, best) {
+  var px = x * cell, py = y * cell, col = blockColor(i), pad = cell * .1;
+  if (selected) {
+    ctx.save(); ctx.shadowColor = '#fff'; ctx.shadowBlur = cell * .35;
+    ctx.fillStyle = '#ffffff'; roundRect(ctx, px + pad * .2, py + pad * .2, cell - pad * .4, cell - pad * .4, cell * .24); ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#00000038'; roundRect(ctx, px + pad, py + pad * 1.6, cell - 2 * pad, cell - 2 * pad, cell * .18); ctx.fill();
+  ctx.fillStyle = col; roundRect(ctx, px + pad, py + pad, cell - 2 * pad, cell - 2 * pad, cell * .18); ctx.fill();
+  ctx.fillStyle = '#ffffff55'; roundRect(ctx, px + pad * 1.8, py + pad * 1.6, cell * .42, cell * .16, cell * .08); ctx.fill();
+  if (home) { ctx.strokeStyle = '#ffe066'; ctx.lineWidth = Math.max(2, cell * .08); roundRect(ctx, px + pad, py + pad, cell - 2 * pad, cell - 2 * pad, cell * .18); ctx.stroke(); }
+  if (cell >= 10) {
+    ctx.fillStyle = '#fff'; ctx.font = '800 ' + Math.round(cell * .5) + 'px system-ui, sans-serif';
+    ctx.fillText(home ? '✓' : letter(i), px + cell / 2, py + cell / 2 + 1);
+  }
+  if (best) { ctx.fillStyle = '#6fdc8c'; ctx.beginPath(); ctx.arc(px + cell - pad * 1.3, py + pad * 1.3, cell * .1, 0, 7); ctx.fill(); }
 }
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -747,9 +1120,25 @@ function warnings(m) {
   if (!m.hasEnd) w.push('no finish (=) found, using 0, 0');
   return w.join('; ');
 }
+function moveName(m, e) { return (m.n > 1 ? letter(e >> 2) + ' ' : '') + Ice.DIRNAMES[e & 3]; }
+function fmtSteps(v, overflow) { return overflow ? '<span class="muted">too many states</span>' : v === -1 ? '<span style="color:var(--bad)">unsolvable</span>' : v; }
+function mazeStatsRows(m, a) {
+  var rows = [['Map size', m.w + ' &times; ' + m.h]];
+  if (m.n > 1) {
+    rows.push(['Ice blocks', m.n]);
+    m.starts.forEach(function (st, i) {
+      rows.push(['<span style="color:' + blockColor(i) + ';font-weight:700">' + letter(i) + '</span> &rarr; ' + letter(i).toLowerCase(), xy(m, st) + ' &rarr; ' + xy(m, m.goals[i])]);
+    });
+  } else { rows.push(['Start point', xy(m, m.start)], ['End point', xy(m, m.end)]); }
+  rows.push(['Solution steps', fmtSteps(a.minsteps, a.overflow)],
+    ['Traps exist', a.trapexist === 1 ? 'yes' : a.trapexist === 0 ? 'no' : '&ndash;'],
+    ['Net jump', a.netjump === -1 || a.netjump === null ? '&ndash;' : Ice.fmtFloat(a.netjump)],
+    [m.n > 1 ? 'Reachable states' : 'Reachable spots', a.numnodes.toLocaleString()]);
+  return rows;
+}
 
 // ---------------- Player ----------------
-var game = { maze: null, analysis: null, text: '', name: '', pos: 0, moves: 0, history: [], solved: false,
+var game = { maze: null, analysis: null, text: '', name: '', state: [], sel: 0, moves: 0, history: [], solved: false,
              anim: null, queued: null, cell: 32 };
 
 function loadGame(text, name) {
@@ -757,25 +1146,26 @@ function loadGame(text, name) {
   try { m = Ice.parseMaze(text); } catch (err) { $('loadErr').textContent = err.message; return false; }
   $('loadErr').textContent = warnings(m);
   game.maze = m; game.text = Ice.mazeToText(m); game.name = name || 'custom maze';
-  game.analysis = Ice.analyze(m);
+  try { game.analysis = Ice.analyze(m); } catch (err) { $('loadErr').textContent = err.message; return false; }
   $('hudName').textContent = game.name;
   resetGame();
   var a = game.analysis;
-  $('playStats').innerHTML = statsHTML([
-    ['Map size', m.w + ' &times; ' + m.h], ['Start point', xy(m, m.start)], ['End point', xy(m, m.end)],
-    ['Solution steps', a.minsteps === -1 ? '<span style="color:var(--bad)">unsolvable</span>' : a.minsteps],
-    ['Traps exist', a.trapexist === 1 ? 'yes' : a.trapexist === 0 ? 'no' : '&ndash;'],
-    ['Net jump', a.netjump === -1 ? '&ndash;' : Ice.fmtFloat(a.netjump)], ['Reachable spots', a.numnodes]
-  ]);
-  $('hudMin').textContent = a.minsteps === -1 ? 'none' : a.minsteps;
+  $('playStats').innerHTML = statsHTML(mazeStatsRows(m, a));
+  $('hudMin').textContent = a.overflow ? '?' : a.minsteps === -1 ? 'none' : a.minsteps;
   $('pasteArea').value = game.text;
+  document.body.classList.toggle('multi', m.n > 1);
   resizePlay();
   return true;
 }
 
+function isSolved() {
+  for (var i = 0; i < game.state.length; i++) if (game.state[i] !== game.maze.goals[i]) return false;
+  return true;
+}
+
 function resetGame() {
-  game.pos = game.maze.start; game.moves = 0; game.history = []; game.solved = game.pos === game.maze.end;
-  game.anim = null; game.queued = null;
+  game.state = game.maze.starts.slice(); game.sel = 0; game.moves = 0; game.history = [];
+  game.solved = isSolved(); game.anim = null; game.queued = null;
   $('winBanner').classList.remove('show');
   updateHud(); drawPlay();
 }
@@ -791,37 +1181,69 @@ function resizePlay() {
   drawPlay();
 }
 
+// hints for the current state (multi-block): where the selected block can go and what is left after
+function multiHints() {
+  var a = game.analysis, m = game.maze, out = { hints: [], best: new Set(), left: null };
+  if (a.overflow) return out;
+  var s = Ice.stateIndex(a, game.state);
+  out.left = s < 0 ? null : a.rs[s];
+  if (s < 0) return out;
+  for (var e = 0; e < a.deg; e++) {
+    var t = a.nb[s * a.deg + e];
+    if (t < 0) continue;
+    var good = a.rs[s] > 0 && a.rs[t] === a.rs[s] - 1;
+    if (good) out.best.add(e >> 2);
+    if ((e >> 2) === game.sel) {
+      var dest = Ice.moveBlock(m, game.state, game.sel, e & 3);
+      out.hints.push({ p: dest, text: a.rs[t] === -1 ? '!' : String(a.rs[t]), good: good });
+    }
+  }
+  return out;
+}
+
 function drawPlay() {
   if (!game.maze || !game.ctx) return;
-  var m = game.maze, pl;
-  if (game.anim) pl = { x: game.anim.x, y: game.anim.y };
-  else pl = { x: game.pos % m.w, y: Math.floor(game.pos / m.w) };
-  drawMaze(game.ctx, m, game.cell, { player: pl, analysis: $('hintChk').checked ? game.analysis : null });
+  var hint = $('hintChk').checked, m = game.maze, opts = { blocks: game.state, anim: game.anim, sel: m.n > 1 ? game.sel : -1 };
+  if (hint && m.n === 1) opts.analysis = game.analysis;
+  if (hint && m.n > 1 && !game.anim && !game.solved) {
+    var mh = multiHints(); opts.hints = mh.hints; opts.bestBlocks = mh.best;
+    $('hudLeft').textContent = mh.left === null ? '' : mh.left === -1 ? 'trapped!' : mh.left + ' to go';
+  } else $('hudLeft').textContent = '';
+  drawMaze(game.ctx, m, game.cell, opts);
 }
 
 function updateHud() { $('hudMoves').textContent = game.moves; $('undoBtn').disabled = !game.history.length; }
 
+function selectBlock(i, quiet) {
+  if (!game.maze || game.maze.n < 2 || i < 0 || i >= game.maze.n || game.anim) return;
+  if (game.sel !== i) { game.sel = i; if (!quiet) haptic(8); drawPlay(); }
+}
+function blockAt(p) { return game.state.indexOf(p); }
+
 function tryMove(dir) {
   if (!game.maze || game.solved) return;
   if (game.anim) { game.queued = dir; return; }
-  var dest = Ice.dirmove(game.maze, game.pos, dir);
+  var m = game.maze, i = m.n > 1 ? game.sel : 0;
+  var dest = Ice.moveBlock(m, game.state, i, dir);
   if (dest < 0) { bump(dir); return; }
-  var m = game.maze, from = game.pos;
-  game.history.push(from); game.pos = dest; game.moves++;
+  var from = game.state[i];
+  game.history.push({ state: game.state.slice(), sel: game.sel });
+  game.state = game.state.slice(); game.state[i] = dest; game.moves++;
   updateHud();
   var fx = from % m.w, fy = Math.floor(from / m.w), tx = dest % m.w, ty = Math.floor(dest / m.w);
   var dist = Math.abs(tx - fx) + Math.abs(ty - fy);
   var dur = Math.min(420, 45 + dist * 38), t0 = performance.now();
-  game.anim = { x: fx, y: fy };
+  game.anim = { i: i, x: fx, y: fy };
   (function step(now) {
     var t = Math.min(1, (now - t0) / dur), e = 1 - (1 - t) * (1 - t);
-    game.anim = { x: fx + (tx - fx) * e, y: fy + (ty - fy) * e };
+    game.anim = { i: i, x: fx + (tx - fx) * e, y: fy + (ty - fy) * e };
     drawPlay();
     if (t < 1) requestAnimationFrame(step);
     else {
-      game.anim = null; drawPlay();
-      if (game.pos === m.end) win();
-      else if (game.queued !== null) { var q = game.queued; game.queued = null; tryMove(q); }
+      game.anim = null;
+      if (isSolved()) { drawPlay(); win(); return; }
+      drawPlay();
+      if (game.queued !== null) { var q = game.queued; game.queued = null; tryMove(q); }
     }
   })(t0);
 }
@@ -834,7 +1256,8 @@ function bump(dir) {
 
 function undo() {
   if (!game.history.length || game.anim) return;
-  game.pos = game.history.pop(); game.moves--; game.solved = false;
+  var h = game.history.pop();
+  game.state = h.state; game.sel = h.sel; game.moves--; game.solved = false;
   $('winBanner').classList.remove('show'); updateHud(); drawPlay();
 }
 
@@ -842,8 +1265,8 @@ function win() {
   game.solved = true;
   haptic([20, 60, 20]);
   var min = game.analysis.minsteps;
-  $('winMoves').textContent = game.moves; $('winMin').textContent = min;
-  $('winPerfect').style.display = game.moves <= min ? '' : 'none';
+  $('winMoves').textContent = game.moves; $('winMin').textContent = min === null ? '?' : min;
+  $('winPerfect').style.display = min !== null && game.moves <= min ? '' : 'none';
   $('winBanner').classList.add('show');
 }
 
@@ -853,11 +1276,15 @@ document.addEventListener('keydown', function (e) {
   var tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'textarea' || tag === 'input' || tag === 'select') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  var n = game.maze ? game.maze.n : 1;
   if (e.code in KEYMAP) { e.preventDefault(); tryMove(KEYMAP[e.code]); }
   else if (e.code === 'KeyR') resetGame();
   else if (e.code === 'KeyU' || e.code === 'Backspace') { e.preventDefault(); undo(); }
   else if (e.code === 'KeyH') { $('hintChk').checked = !$('hintChk').checked; drawPlay(); }
   else if (e.code === 'Enter' && game.solved) resetGame();
+  else if (n > 1 && (e.code === 'Tab' || e.code === 'Space' || e.code === 'KeyE')) { e.preventDefault(); selectBlock((game.sel + (e.shiftKey ? n - 1 : 1)) % n); }
+  else if (n > 1 && e.code === 'KeyQ') selectBlock((game.sel + n - 1) % n);
+  else if (n > 1 && /^Digit[1-9]$/.test(e.code)) selectBlock(+e.code.slice(5) - 1);
 });
 (function () { // gestures on the whole board card
   var area = $('playArea');
@@ -867,6 +1294,12 @@ document.addEventListener('keydown', function (e) {
   var SLOP = 10;                // px of movement before a touch stops being a tap
   function threshold() { return Math.max(18, Math.min(34, game.cell * 0.55)); }
   function ignore(e) { return e.target.closest('button, input, label, select, a, .banner'); }
+  function cellAt(e) {          // board cell under the pointer, or -1
+    if (!game.maze) return -1;
+    var r = $('playCanvas').getBoundingClientRect();
+    var x = Math.floor((e.clientX - r.left) / game.cell), y = Math.floor((e.clientY - r.top) / game.cell);
+    return x < 0 || y < 0 || x >= game.maze.w || y >= game.maze.h ? -1 : y * game.maze.w + x;
+  }
 
   area.addEventListener('pointerdown', function (e) {
     if (ignore(e)) return;
@@ -875,7 +1308,10 @@ document.addEventListener('keydown', function (e) {
     try { area.setPointerCapture(e.pointerId); } catch (_) {}
     $('playCanvas').focus({ preventScroll: true });
     if (pts.size === 1) {
-      g = { id: e.pointerId, ax: e.clientX, ay: e.clientY, sx: e.clientX, sy: e.clientY,
+      // touching an ice block selects it; the swipe then slides that block
+      var b = game.maze && game.maze.n > 1 && !game.anim ? blockAt(cellAt(e)) : -1;
+      if (b >= 0) selectBlock(b);
+      g = { id: e.pointerId, ax: e.clientX, ay: e.clientY, sx: e.clientX, sy: e.clientY, onBlock: b >= 0,
             t0: performance.now(), moved: false, swiped: false, lastDir: -1, lpTimer: 0 };
       g.lpTimer = setTimeout(function () {        // long-press: reset
         if (g && !g.moved && !g.swiped && pts.size === 1) {
@@ -923,7 +1359,8 @@ document.addEventListener('keydown', function (e) {
     clearTimeout(g.lpTimer);
     var now = performance.now();
     if (e.type === 'pointerup' && !g.moved && !g.swiped && now - g.t0 < 300) { // a tap
-      if (now - lastTap < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 40) {
+      if (g.onBlock) lastTap = 0;                // tapping a block just selects it
+      else if (now - lastTap < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 40) {
         lastTap = 0;
         if (game.history.length) { undo(); haptic(10); toast('Undo'); }
       } else { lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY; }
@@ -961,10 +1398,12 @@ window.addEventListener('resize', function () { resizePlay(); });
 (function () {
   var sel = $('presetSel');
   var g1 = document.createElement('optgroup'); g1.label = 'Test mazes';
+  var g3 = document.createElement('optgroup'); g3.label = 'Multiple ice blocks';
   Object.keys(PRESETS).forEach(function (k) {
-    var o = document.createElement('option'); o.value = 'preset:' + k; o.textContent = k; g1.appendChild(o);
+    var o = document.createElement('option'); o.value = 'preset:' + k; o.textContent = k;
+    (Ice.parseMaze(PRESETS[k]).n > 1 ? g3 : g1).appendChild(o);
   });
-  sel.appendChild(g1);
+  sel.appendChild(g1); sel.appendChild(g3);
   var g2 = document.createElement('optgroup'); g2.label = 'Generated'; g2.id = 'genGroup'; sel.appendChild(g2);
   sel.onchange = function () {
     var v = sel.value;
@@ -987,32 +1426,75 @@ $('pasteLoad').onclick = function () {
 };
 
 // ---------------- Solver ----------------
+var solveView = null;
 function runSolver() {
-  var m;
-  try { m = Ice.parseMaze($('solveText').value); } catch (err) { $('solveErr').textContent = err.message; return; }
+  var m, a;
+  try { m = Ice.parseMaze($('solveText').value); a = Ice.analyze(m); }
+  catch (err) { $('solveErr').textContent = err.message; return; }
   $('solveErr').textContent = warnings(m);
-  var a = Ice.analyze(m);
-  var path = Ice.solutionPath(a), pathNodes = new Set();
-  if (path) { var c = 0; pathNodes.add(0); path.forEach(function (d) { c = a.nb[c * 4 + d]; pathNodes.add(c); }); }
+  var path = Ice.solutionPath(a), pathNodes = new Set(), frames = [m.starts.slice()];
+  if (path) {
+    var c = 0; pathNodes.add(0);
+    path.forEach(function (e) {
+      c = a.nb[c * a.deg + e]; pathNodes.add(c);
+      var st = frames[frames.length - 1].slice(), b = e >> 2;
+      st[b] = Ice.moveBlock(m, st, b, e & 3); frames.push(st);
+    });
+  }
   var wrapW = $('solveCanvas').parentNode.clientWidth || 600;
   var cell = fitCell(m, wrapW, 700, 34);
-  drawMaze(sizeCanvas($('solveCanvas'), m, cell), m, cell, { analysis: a, pathNodes: pathNodes, markStart: true });
+  solveView = { m: m, a: a, path: path || [], frames: frames, pathNodes: pathNodes, cell: cell, step: 0,
+                ctx: sizeCanvas($('solveCanvas'), m, cell) };
+  stopReplay();
+  $('rpSlider').max = solveView.path.length;
+  $('replayBar').style.display = path && path.length ? '' : 'none';
+  $('multiNote').style.display = m.n > 1 ? '' : 'none';
+  $('solveHeading').textContent = m.n > 1 ? 'Solution' : 'Node map';
+  document.querySelector('#tab-solve .legend').style.display = m.n > 1 ? 'none' : '';
   $('solveAscii').textContent = Ice.solverReport(a);
   var traps = 0; for (var i = 0; i < a.numnodes; i++) if (a.rs[i] === -1) traps++;
-  $('solveStats').innerHTML = statsHTML([
-    ['Map size', m.w + ', ' + m.h], ['Start point', xy(m, m.start)], ['End point', xy(m, m.end)],
-    ['Solution steps', a.minsteps], ['Traps exist', a.trapexist], ['Net jump', Ice.fmtFloat(a.netjump)],
-    ['Reachable nodes', a.numnodes], ['Trap nodes', traps]
-  ]);
-  $('solvePath').innerHTML = path ? (path.length ? path.map(function (d, k) { return '<b>' + (k + 1) + '.</b>&nbsp;' + Ice.DIRNAMES[d]; }).join(' &nbsp; ') : 'Already at the finish.')
-    : '<span style="color:var(--bad)">The finish cannot be reached from the start.</span>';
+  var rows = mazeStatsRows(m, a);
+  if (!a.overflow) rows.push([m.n > 1 ? 'Trap states' : 'Trap nodes', traps.toLocaleString()]);
+  $('solveStats').innerHTML = statsHTML(rows);
+  $('solvePath').innerHTML = a.overflow ? '<span class="muted">Too many block positions to search.</span>'
+    : path ? (path.length ? path.map(function (e, k) {
+        return '<span class="mv" data-step="' + (k + 1) + '"><b>' + (k + 1) + '.</b>&nbsp;' +
+          (m.n > 1 ? '<span style="color:' + blockColor(e >> 2) + ';font-weight:700">' + letter(e >> 2) + '</span> ' : '') + Ice.DIRNAMES[e & 3] + '</span>';
+      }).join(' &nbsp; ') : 'Already solved.')
+    : '<span style="color:var(--bad)">The ' + (m.n > 1 ? 'goals' : 'finish') + ' cannot be reached from the start.</span>';
+  showStep(0);
 }
+function showStep(k) {
+  var v = solveView; if (!v) return;
+  v.step = Math.max(0, Math.min(v.path.length, k));
+  var opts = { blocks: v.step > 0 || v.m.n > 1 ? v.frames[v.step] : null, markStart: true, sel: -1 };
+  if (v.m.n === 1) { opts.analysis = v.a; opts.pathNodes = v.pathNodes; }
+  drawMaze(v.ctx, v.m, v.cell, opts);
+  $('rpSlider').value = v.step;
+  $('rpLabel').textContent = v.step === 0 ? 'start' : 'move ' + v.step + ' of ' + v.path.length + ': ' + moveName(v.m, v.path[v.step - 1]);
+  document.querySelectorAll('#solvePath .mv b').forEach(function (b, i) { b.classList.toggle('cur', i + 1 === v.step); });
+}
+var replayTimer = 0;
+function stopReplay() { clearInterval(replayTimer); replayTimer = 0; $('rpPlay').innerHTML = '&#9654;&#9654;'; }
+$('rpFirst').onclick = function () { stopReplay(); showStep(0); };
+$('rpPrev').onclick = function () { stopReplay(); showStep(solveView.step - 1); };
+$('rpNext').onclick = function () { stopReplay(); showStep(solveView.step + 1); };
+$('rpSlider').oninput = function () { stopReplay(); showStep(+this.value); };
+$('rpPlay').onclick = function () {
+  if (replayTimer) { stopReplay(); return; }
+  if (solveView.step >= solveView.path.length) showStep(0);
+  $('rpPlay').innerHTML = '&#10074;&#10074;';
+  replayTimer = setInterval(function () {
+    if (solveView.step >= solveView.path.length) stopReplay(); else showStep(solveView.step + 1);
+  }, 600);
+};
+$('solvePath').onclick = function (e) { var mv = e.target.closest('.mv'); if (mv) { stopReplay(); showStep(+mv.dataset.step); } };
 $('solveBtn').onclick = runSolver;
 $('solveFromPlay').onclick = function () { if (game.text) { $('solveText').value = game.text; runSolver(); } };
 $('solveFile').onchange = function () { readFileInput(this, function (t) { $('solveText').value = t; runSolver(); }); };
 
 // ---------------- Generator ----------------
-var GEN_KEYS = ['gridwidth', 'gridlines', 'blockratio', 'minsteps', 'minjump', 'trapallowed', 'maxloops', 'maxretries', 'filestogenerate', 'filename'];
+var GEN_KEYS = ['gridwidth', 'gridlines', 'blocks', 'blockratio', 'minsteps', 'minjump', 'trapallowed', 'maxloops', 'maxretries', 'filestogenerate', 'filename'];
 var FLOAT_KEYS = { blockratio: 1, minjump: 1 };
 var genStore = [], genRun = null;
 
@@ -1030,6 +1512,7 @@ function validate(P) {
   if (!(P.blockratio >= 0 && P.blockratio <= 1)) return 'blockratio must be between 0 and 1.';
   for (var k in P) if (typeof P[k] === 'number' && isNaN(P[k])) return k + ' is not a number.';
   if (P.maxloops < 1 || P.maxretries < 1 || P.filestogenerate < 1) return 'maxloops, maxretries and filestogenerate must be at least 1.';
+  if (!(P.blocks >= 1 && P.blocks <= 4)) return 'blocks must be between 1 and 4.';
   P.trapallowed = P.trapallowed ? 1 : 0;
   return null;
 }
@@ -1037,7 +1520,7 @@ function configText(P) {
   return 'gridwidth = ' + P.gridwidth + '\ngridlines = ' + P.gridlines + '\n\nblockratio = ' + P.blockratio +
     '\nminsteps = ' + P.minsteps + '\nminjump = ' + P.minjump + '\n\ntrapallowed = ' + P.trapallowed +
     '\n\nmaxloops = ' + P.maxloops + '\nmaxretries = ' + P.maxretries + '\n\nfilestogenerate = ' + P.filestogenerate +
-    '\nfilename = ' + P.filename;
+    '\nfilename = ' + P.filename + (P.blocks > 1 ? '\n\nblocks = ' + P.blocks : '');
 }
 $('genCfgFile').onchange = function () {
   readFileInput(this, function (t) {
@@ -1045,6 +1528,7 @@ $('genCfgFile').onchange = function () {
     GEN_KEYS.forEach(function (k) {
       var mt = t.match(new RegExp('^\\s*' + k + '\\s*=\\s*(\\S+)', 'm'));
       if (mt) { $('g_' + k).value = mt[1]; n++; }
+      else if (k === 'blocks') $('g_blocks').value = 1;
     });
     $('genStatus').textContent = 'Loaded ' + n + ' parameter' + (n === 1 ? '' : 's') + ' from config.';
   });
@@ -1133,10 +1617,10 @@ function addResult(r) {
   el.innerHTML = '<header><b>' + escapeHtml(r.name) + '.txt</b><span class="tag ' + (r.ok ? 'ok' : 'bad') + '">' +
     (r.ok ? 'meets conditions' : 'gave up') + '</span></header>' +
     '<canvas></canvas>' +
-    '<dl class="stats small">' + statsHTML([['Solution steps', r.minsteps], ['Traps exist', r.trapexist], ['Net jump', Ice.fmtFloat(r.netjump)], ['Retry count', r.retries]]) + '</dl>' +
+    '<dl class="stats small">' + statsHTML((r.blocks > 1 ? [['Ice blocks', r.blocks]] : []).concat([['Solution steps', r.minsteps], ['Traps exist', r.trapexist], ['Net jump', Ice.fmtFloat(r.netjump)], ['Retry count', r.retries]])) + '</dl>' +
     '<div class="controls"><button class="btn primary" data-act="play">Play</button><button class="btn" data-act="solve">Solve</button><button class="btn" data-act="dl">Download</button><button class="btn" data-act="copy">Copy</button></div>';
   var cell = fitCell(m, 228, 180, 16);
-  drawMaze(sizeCanvas(el.querySelector('canvas'), m, cell), m, cell, { markStart: true });
+  drawMaze(sizeCanvas(el.querySelector('canvas'), m, cell), m, cell, { markStart: true, blocks: m.n > 1 ? m.starts : null, sel: -1 });
   el.addEventListener('click', function (e) {
     var act = e.target.dataset && e.target.dataset.act;
     if (act === 'play') { loadGame(r.text, r.name); $('presetSel').value = 'gen:' + id; showTab('play'); }
