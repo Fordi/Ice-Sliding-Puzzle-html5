@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ice Slide Puzzles</title>
+<style>
+  :root {
+    --bg: #0f1a24; --panel: #172633; --panel2: #1e3242; --text: #e6f0f7; --muted: #8fa6b8;
+    --accent: #5cc8ff; --accent2: #2f8fc4; --ok: #6fdc8c; --bad: #ff7a7a; --warn: #ffd166;
+    --ice: #cfeeff; --ice2: #b5e2fa; --rock: #3d4b57; --rock2: #2a353e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+    padding: 12px 20px; background: var(--panel); border-bottom: 1px solid #0006; }
+  header h1 { font-size: 19px; margin: 0; letter-spacing: .5px; }
+  header h1 span { color: var(--accent); }
+  nav { display: flex; gap: 4px; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 8px 14px; border-radius: 6px;
+    font: inherit; cursor: pointer; }
+  nav button:hover { color: var(--text); background: var(--panel2); }
+  nav button.active { color: var(--bg); background: var(--accent); font-weight: 600; }
+  main { max-width: 1200px; margin: 0 auto; padding: 18px 20px 40px; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .row { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  .card { background: var(--panel); border-radius: 10px; padding: 14px 16px; }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted);
+    margin: 0 0 10px; font-weight: 600; }
+  .grow { flex: 1 1 520px; min-width: 0; }
+  .side { flex: 0 1 330px; min-width: 260px; display: flex; flex-direction: column; gap: 14px; }
+  button.btn, label.btn { background: var(--panel2); color: var(--text); border: 1px solid #ffffff1a;
+    padding: 6px 12px; border-radius: 6px; font: inherit; cursor: pointer; display: inline-block; }
+  button.btn:hover, label.btn:hover { border-color: var(--accent); }
+  button.btn.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; font-weight: 600; }
+  button.btn.primary:hover { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  button.btn:disabled { opacity: .45; cursor: default; border-color: #ffffff1a; }
+  select, input[type=text], input[type=number], textarea {
+    background: var(--bg); color: var(--text); border: 1px solid #ffffff24; border-radius: 6px;
+    padding: 6px 8px; font: inherit; }
+  textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; resize: vertical; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-variant-numeric: tabular-nums; }
+  .stats dt { color: var(--muted); }
+  .stats dd { margin: 0; text-align: right; font-weight: 600; }
+  .canvas-wrap { position: relative; display: flex; justify-content: center; }
+  canvas { display: block; border-radius: 6px; touch-action: none; max-width: 100%; }
+  .banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    background: #0f1a24ee; border: 2px solid var(--accent); border-radius: 12px; padding: 18px 26px;
+    text-align: center; display: none; min-width: 260px; box-shadow: 0 10px 40px #0008; }
+  .banner.show { display: block; }
+  .banner h3 { margin: 0 0 6px; color: var(--accent); font-size: 20px; }
+  .banner p { margin: 4px 0; }
+  .banner .perfect { color: var(--ok); font-weight: 700; }
+  .banner .controls { justify-content: center; margin: 12px 0 0; }
+  .hud { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 17px;
+    font-variant-numeric: tabular-nums; }
+  .hud b { color: var(--accent); }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  kbd { background: var(--panel2); border: 1px solid #ffffff26; border-bottom-width: 2px; border-radius: 4px;
+    padding: 0 5px; font: 12px ui-monospace, monospace; }
+  pre.ascii { font: 13px/1.15 ui-monospace, Menlo, Consolas, monospace; background: var(--bg); padding: 10px;
+    border-radius: 6px; overflow: auto; margin: 0; white-space: pre; }
+  .form { display: grid; grid-template-columns: 1fr 120px; gap: 8px 12px; align-items: center; }
+  .form label { color: var(--text); }
+  .form label small { display: block; color: var(--muted); font-size: 12px; line-height: 1.3; }
+  .form input { width: 100%; }
+  .progress { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; margin: 10px 0 4px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+  .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+  .result { background: var(--panel); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .result.fail { outline: 1px solid var(--bad); }
+  .result header { padding: 0; background: none; border: 0; display: flex; justify-content: space-between; gap: 8px; }
+  .result canvas { align-self: center; }
+  .result .controls { margin: 0; }
+  .tag { font-size: 12px; padding: 1px 7px; border-radius: 10px; background: var(--panel2); }
+  .tag.ok { color: var(--ok); } .tag.bad { color: var(--bad); }
+  .err { color: var(--bad); min-height: 1.4em; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#10052; Ice <span>Slide</span> Puzzles</h1>
+  <nav id="nav">
+    <button data-tab="play" class="active">Player</button>
+    <button data-tab="solve">Solver</button>
+    <button data-tab="gen">Generator</button>
+    <button data-tab="help">Manual</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ===================== PLAYER ===================== -->
+  <section class="tab active" id="tab-play">
+    <div class="controls">
+      <select id="presetSel" title="Built-in test mazes"></select>
+      <label class="btn">Open .txt&hellip;<input type="file" id="fileInput" accept=".txt,text/plain" hidden></label>
+      <button class="btn" id="editBtn">Edit / paste&hellip;</button>
+      <span class="err" id="loadErr"></span>
+    </div>
+    <div class="card" id="pasteCard" style="display:none; margin-bottom:14px">
+      <h2>Maze text</h2>
+      <p class="small muted" style="margin-top:0"><code>_</code> space &nbsp; <code>0</code> block &nbsp; <code>+</code> start &nbsp; <code>=</code> finish &mdash; one row per line.</p>
+      <textarea id="pasteArea" rows="10" spellcheck="false"></textarea>
+      <div class="controls" style="margin:8px 0 0">
+        <button class="btn primary" id="pasteLoad">Load maze</button>
+        <button class="btn" id="pasteCancel">Close</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="card grow">
+        <div class="hud"><span>Moves: <b id="hudMoves">0</b></span><span id="hudName" class="muted"></span><span>Shortest: <b id="hudMin">&ndash;</b></span></div>
+        <div class="canvas-wrap" id="playWrap">
+          <canvas id="playCanvas" tabindex="0"></canvas>
+          <div class="banner" id="winBanner">
+            <h3>Congratulations!</h3>
+            <p>You have solved the puzzle.</p>
+            <p>Steps taken: <b id="winMoves"></b> &middot; Shortest path: <b id="winMin"></b></p>
+            <p class="perfect" id="winPerfect">You solved it in the minimum number of steps!</p>
+            <div class="controls"><button class="btn primary" id="replayBtn">Replay puzzle</button><button class="btn" id="nextBtn">Next maze</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="card">
+          <h2>Controls</h2>
+          <p class="small" style="margin:0 0 8px"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to slide (swipe on touch screens).
+            <kbd>R</kbd> reset, <kbd>U</kbd> / <kbd>Backspace</kbd> undo, <kbd>H</kbd> toggle hints.</p>
+          <div class="controls" style="margin:0">
+            <button class="btn" id="resetBtn">Reset</button>
+            <button class="btn" id="undoBtn">Undo</button>
+            <label class="small"><input type="checkbox" id="hintChk"> Show node map</label>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Maze info</h2>
+          <dl class="stats" id="playStats"></dl>
+        </div>
+        <div class="card small muted">
+          You slide until you hit a block or the edge. Sliding <em>over</em> the finish stops you on it.
+          With hints on, each reachable spot shows how many moves remain to the finish; <span style="color:var(--bad)">!</span> marks a trap you can never escape.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SOLVER ===================== -->
+  <section class="tab" id="tab-solve">
+    <div class="row">
+      <div class="card grow">
+        <h2>Node map</h2>
+        <div class="controls">
+          <button class="btn" id="solveFromPlay">Use maze from Player</button>
+          <label class="btn">Open .txt&hellip;<input type="file" id="solveFile" accept=".txt,text/plain" hidden></label>
+          <button class="btn primary" id="solveBtn">Solve text below</button>
+          <span class="err" id="solveErr"></span>
+        </div>
+        <textarea id="solveText" rows="8" spellcheck="false" placeholder="Paste a maze here (_ space, 0 block, + start, = finish)"></textarea>
+        <div class="canvas-wrap" style="margin-top:12px"><canvas id="solveCanvas"></canvas></div>
+        <div class="legend" style="margin-top:8px">
+          <span><i style="background:var(--ok)"></i>start</span><span><i style="background:#ffb347"></i>finish (0)</span>
+          <span><i style="background:#5cc8ff"></i>on a shortest path</span><span><i style="background:var(--bad)"></i>trap (!)</span>
+        </div>
+      </div>
+      <div class="side">
+        <div class="card"><h2>Results</h2><dl class="stats" id="solveStats"></dl></div>
+        <div class="card"><h2>Console output</h2><pre class="ascii" id="solveAscii"></pre></div>
+        <div class="card"><h2>Shortest solution</h2><div id="solvePath" class="small" style="word-break:break-word"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== GENERATOR ===================== -->
+  <section class="tab" id="tab-gen">
+    <div class="row">
+      <div class="card" style="flex:0 1 420px; min-width:300px">
+        <h2>Parameters (genconfig)</h2>
+        <div class="form" id="genForm">
+          <label for="g_gridwidth">gridwidth<small>number of columns</small></label><input type="number" id="g_gridwidth" min="2" max="256" value="20">
+          <label for="g_gridlines">gridlines<small>number of rows</small></label><input type="number" id="g_gridlines" min="2" max="256" value="15">
+          <label for="g_blockratio">blockratio<small>approx. fraction of cells that are blocks</small></label><input type="number" id="g_blockratio" min="0" max="1" step="0.01" value="0.15">
+          <label for="g_minsteps">minsteps<small>minimum moves needed to solve</small></label><input type="number" id="g_minsteps" min="0" value="25">
+          <label for="g_minjump">minjump<small>difficulty: minimum net jump</small></label><input type="number" id="g_minjump" step="0.5" value="22.5">
+          <label for="g_trapallowed">trapallowed<small>allow spots you cannot escape from</small></label><select id="g_trapallowed"><option value="0">0 &ndash; no</option><option value="1">1 &ndash; yes</option></select>
+          <label for="g_maxloops">maxloops<small>modifications per attempt</small></label><input type="number" id="g_maxloops" min="1" value="100">
+          <label for="g_maxretries">maxretries<small>fresh attempts before giving up</small></label><input type="number" id="g_maxretries" min="1" value="100000">
+          <label for="g_filestogenerate">filestogenerate<small>number of mazes</small></label><input type="number" id="g_filestogenerate" min="1" max="500" value="5">
+          <label for="g_filename">filename<small>files are named filename1.txt, &hellip;</small></label><input type="text" id="g_filename" value="maze">
+          <label for="g_seed">seed<small>optional; blank = random</small></label><input type="text" id="g_seed" placeholder="random">
+        </div>
+        <div class="controls" style="margin:14px 0 0">
+          <button class="btn primary" id="genStart">Generate</button>
+          <button class="btn" id="genStop" disabled>Stop</button>
+          <label class="btn">Load genconfig.txt&hellip;<input type="file" id="genCfgFile" accept=".txt" hidden></label>
+          <button class="btn" id="genCfgSave">Save genconfig.txt</button>
+        </div>
+        <div class="progress"><div id="genBar"></div></div>
+        <div class="small muted" id="genStatus">Idle.</div>
+      </div>
+      <div class="grow">
+        <div class="controls">
+          <button class="btn" id="genDownloadAll" disabled>Download all</button>
+          <button class="btn" id="genClear" disabled>Clear</button>
+          <span class="small muted" id="genCount"></span>
+        </div>
+        <div class="results" id="genResults"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== MANUAL ===================== -->
+  <section class="tab" id="tab-help">
+    <div class="card" style="max-width:820px">
+      <h2>Manual</h2>
+      <h3>Player</h3>
+      <p>Pick a built-in maze, open a maze <code>.txt</code> file, paste one, or click <em>Play</em> on a generated maze.
+        Slide with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrow keys / swipes. You keep sliding until a block or the edge stops you,
+        or you pass over the finish. <kbd>R</kbd> resets, <kbd>U</kbd> undoes. You will be praised for completing the puzzle in the minimum number of steps.</p>
+      <h3>Solver</h3>
+      <p>Solves a maze and draws a node map. Each spot you can reach is labelled with the number of steps needed to reach the goal from there
+        (<code>0</code> is the finish; <code>A</code>=10, <code>B</code>=11&hellip; <code>Z</code>=35, then <code>a</code>&ndash;<code>z</code> for 36&ndash;61).
+        <code>!</code> marks a trap: once there you can no longer reach the goal.</p>
+      <dl class="stats" style="max-width:640px">
+        <dt>SOLUTION STEPS</dt><dd style="text-align:left;font-weight:400">minimum moves to solve (&minus;1 = unsolvable)</dd>
+        <dt>TRAPS EXIST</dt><dd style="text-align:left;font-weight:400">1 if you can get stuck and need a reset</dd>
+        <dt>NET JUMP</dt><dd style="text-align:left;font-weight:400">difficulty: how much further from / nearer to the finish a random move along the main path takes you, with bonuses for reachable traps</dd>
+      </dl>
+      <h3>Generator</h3>
+      <p>Mass-produces mazes meeting the requirements: <code>gridwidth</code> &times; <code>gridlines</code> grid, about <code>blockratio</code> of it blocks,
+        at least <code>minsteps</code> moves to solve, a net jump of at least <code>minjump</code>, and (if <code>trapallowed</code> = 0) no traps.
+        Each attempt randomises a maze and then modifies it up to <code>maxloops</code> times; up to <code>maxretries</code> attempts are made per maze.
+        Generation runs in a background worker. Give a <code>seed</code> to reproduce a run.</p>
+      <h3>File format</h3>
+      <pre class="ascii">_ -&gt; space
+0 -&gt; block
++ -&gt; start point
+= -&gt; finish</pre>
+      <p class="muted small">Port of the original C programs (iceslidegen.c, iceslidesolver.c, iceslideplayer.c) to plain JavaScript.</p>
+    </div>
+  </section>
+</main>
+
+<!-- ============================================================
+     ENGINE: shared by the page and the generator Web Worker.
+     Ported from iceslidegen.c / iceslidesolver.c.
+     ============================================================ -->
+<script id="engine">
+"use strict";
+var Ice = (function () {
+  // Characters: space, block, start, end
+  var SBSE = ['_', '0', '+', '='];
+  var DX = [0, 0, -1, 1], DY = [-1, 1, 0, 0]; // dir: up, down, left, right
+  var DIRNAMES = ['Up', 'Down', 'Left', 'Right'];
+
+  // Parse a maze file. Width = run of valid characters on the first line (as in the C code).
+  function parseMaze(text) {
+    var lines = String(text).replace(/\r/g, '').split('\n');
+    while (lines.length && lines[lines.length - 1] === '') lines.pop();
+    if (!lines.length) throw new Error('The maze is empty.');
+    var w = 0;
+    while (w < lines[0].length && SBSE.indexOf(lines[0][w]) >= 0) w++;
+    if (!w) throw new Error('The first line has no maze characters (_ 0 + =).');
+    var h = lines.length;
+    var grid = new Uint8Array(w * h);
+    var start = 0, end = 0, hasStart = false, hasEnd = false;
+    for (var y = 0; y < h; y++) {
+      var line = lines[y];
+      for (var x = 0; x < w; x++) {
+        var c = line[x];
+        if (c === '0') grid[y * w + x] = 1;
+        else if (c === '+') { start = y * w + x; hasStart = true; }
+        else if (c === '=') { end = y * w + x; hasEnd = true; }
+      }
+    }
+    return { w: w, h: h, grid: grid, start: start, end: end, hasStart: hasStart, hasEnd: hasEnd };
+  }
+
+  function mazeToText(m) {
+    var out = [];
+    for (var y = 0; y < m.h; y++) {
+      var row = '';
+      for (var x = 0; x < m.w; x++) {
+        var p = y * m.w + x;
+        if (p === m.start) row += SBSE[2];
+        else if (p === m.end) row += SBSE[3];
+        else row += m.grid[p] ? SBSE[1] : SBSE[0];
+      }
+      out.push(row);
+    }
+    return out.join('\n'); // no trailing newline, like writegridtofile()
+  }
+
+  function cloneMaze(m) {
+    return { w: m.w, h: m.h, grid: new Uint8Array(m.grid), start: m.start, end: m.end, hasStart: true, hasEnd: true };
+  }
+
+  // Slide from p in direction dir. Stops at blocks, edges, or when passing the endpoint.
+  // Returns the new position, or -1 if no movement.
+  function dirmove(m, p, dir) {
+    var w = m.w, h = m.h, grid = m.grid, end = m.end;
+    var x = p % w, y = (p - x) / w, dx = DX[dir], dy = DY[dir], moved = false;
+    for (;;) {
+      var nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h || grid[ny * w + nx]) break;
+      x = nx; y = ny; moved = true;
+      if (y * w + x === end) break; // stop if passing the finish point
+    }
+    return moved ? y * w + x : -1;
+  }
+
+  // Equivalent of stepcalculations(): builds the node graph reachable from the start
+  // (node 0 = start; the finish is not expanded), computes rsteps = steps to finish
+  // (-1 = trap), then trap existence and net jump.
+  function analyze(m) {
+    var size = m.w * m.h;
+    var idx = new Int32Array(size).fill(-1);
+    var pts = [m.start];
+    idx[m.start] = 0;
+    var nb = [];
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      if (p === m.end) { nb.push(-1, -1, -1, -1); continue; }
+      for (var d = 0; d < 4; d++) {
+        var q = dirmove(m, p, d);
+        if (q < 0) { nb.push(-1); continue; }
+        if (idx[q] < 0) { idx[q] = pts.length; pts.push(q); }
+        nb.push(idx[q]);
+      }
+    }
+    var n = pts.length;
+    nb = Int32Array.from(nb);
+
+    // Reverse BFS from the finish gives the exact shortest distance for every node.
+    var rs = new Int32Array(n).fill(-1);
+    var endNode = idx[m.end];
+    if (endNode >= 0) {
+      var rcount = new Int32Array(n + 1);
+      for (i = 0; i < n * 4; i++) if (nb[i] >= 0) rcount[nb[i] + 1]++;
+      for (i = 0; i < n; i++) rcount[i + 1] += rcount[i];
+      var rfill = rcount.slice(0, n), radj = new Int32Array(rcount[n]);
+      for (i = 0; i < n * 4; i++) if (nb[i] >= 0) radj[rfill[nb[i]]++] = (i / 4) | 0;
+      var queue = new Int32Array(n), qh = 0, qt = 0;
+      rs[endNode] = 0; queue[qt++] = endNode;
+      while (qh < qt) {
+        var c = queue[qh++];
+        for (var k = rcount[c]; k < rcount[c + 1]; k++) {
+          var s = radj[k];
+          if (rs[s] < 0) { rs[s] = rs[c] + 1; queue[qt++] = s; }
+        }
+      }
+    }
+
+    var res = { maze: m, pts: pts, idx: idx, nb: nb, rs: rs, numnodes: n,
+                minsteps: rs[0], trapexist: 0, netjump: 0 };
+    if (res.minsteps === -1) { res.trapexist = -1; res.netjump = -1; return res; }
+    for (i = 0; i < n; i++) if (rs[i] === -1) { res.trapexist = 1; break; }
+    res.netjump = calcnetjump(res);
+    return res;
+  }
+
+  // Net jump difficulty measure (calcnodejump / netjump / calcnetjump from the C code).
+  function calcnetjump(a) {
+    var rs = a.rs, nb = a.nb, counted = new Uint8Array(a.numnodes), countednodes = 0;
+    function calcnodejump(c) {
+      if (rs[c] === 0) return 0;
+      var sum = 0;
+      countednodes++;
+      for (var d = 0; d < 4; d++) {
+        var t = nb[c * 4 + d];
+        if (t < 0) continue;
+        if (rs[t] === -1) sum += 5;          // reachable trap node
+        else sum += rs[t] - rs[c];
+      }
+      return sum;
+    }
+    function netjump(c) {
+      if (rs[c] === 0) return 0;
+      if (counted[c]) return 0;
+      counted[c] = 1;
+      countednodes++;
+      var sum = 0;
+      for (var d = 0; d < 4; d++) {
+        var t = nb[c * 4 + d];
+        if (t < 0) continue;
+        if (rs[t] === -1) sum += 10;         // trap reachable from main path
+        else {
+          sum += calcnodejump(t);
+          sum += rs[t] - rs[c];
+          if (rs[t] < rs[c]) sum += netjump(t);
+        }
+      }
+      return sum;
+    }
+    var total = netjump(0);
+    // (float)totaljump * minsteps / countednodes  -- single precision like the C code
+    return Math.fround(Math.fround(total * a.minsteps) / countednodes);
+  }
+
+  // Shortest solution as a list of directions.
+  function solutionPath(a) {
+    if (a.minsteps < 0) return null;
+    var path = [], c = 0;
+    while (a.rs[c] > 0) {
+      for (var d = 0; d < 4; d++) {
+        var t = a.nb[c * 4 + d];
+        if (t >= 0 && a.rs[t] === a.rs[c] - 1) { path.push(d); c = t; break; }
+      }
+    }
+    return path;
+  }
+
+  var RSTEP_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  function rstepChar(r) { return r === -1 ? '!' : (r < RSTEP_CHARS.length ? RSTEP_CHARS[r] : '*'); }
+
+  // printnodemap() + the summary printed by the solver.
+  function solverReport(a) {
+    var m = a.maze, lines = [], bar = ' @' + '-'.repeat(m.w) + '@';
+    lines.push('', bar);
+    for (var y = 0; y < m.h; y++) {
+      var row = ' |';
+      for (var x = 0; x < m.w; x++) {
+        var p = y * m.w + x, ni = a.idx[p];
+        row += ni < 0 ? (m.grid[p] ? '#' : ' ') : rstepChar(a.rs[ni]);
+      }
+      lines.push(row + '|');
+    }
+    lines.push(bar, '');
+    lines.push('MAP SIZE:   ' + m.w + ', ' + m.h);
+    lines.push('STARTPOINT: ' + (m.start % m.w) + ', ' + Math.floor(m.start / m.w));
+    lines.push('ENDPOINT:   ' + (m.end % m.w) + ', ' + Math.floor(m.end / m.w), '');
+    lines.push('SOLUTION STEPS: ' + a.minsteps);
+    lines.push('TRAPS EXIST: ' + a.trapexist);
+    lines.push('NET JUMP: ' + fmtFloat(a.netjump));
+    return lines.join('\n');
+  }
+  function fmtFloat(v) { return isNaN(v) ? 'nan' : v.toFixed(6); }
+
+  // ---------------- RNG ----------------
+  function makeRng(seed) {
+    var s = hashSeed(seed);
+    var rng = function () { // mulberry32
+      s = (s + 0x6D2B79F5) | 0;
+      var t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    rng.int = function (n) { return Math.floor(rng() * n); }; // rand() % n
+    return rng;
+  }
+  function hashSeed(seed) {
+    var str = String(seed), h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+
+  // ---------------- Generation (iceslidegen.c) ----------------
+  function generatemaze(rng, blockratio, w, h) {
+    var thousand = Math.trunc(Math.fround(blockratio) * 1000);
+    var grid = new Uint8Array(w * h);
+    for (var i = 0; i < w * h; i++) grid[i] = rng.int(1000) < thousand ? 1 : 0;
+    var m = { w: w, h: h, grid: grid, hasStart: true, hasEnd: true };
+    // C picks x then y for each point
+    var sx = rng.int(w), sy = rng.int(h), ex = rng.int(w), ey = rng.int(h);
+    m.start = sy * w + sx; m.end = ey * w + ex;
+    grid[m.start] = 0; grid[m.end] = 0;
+    return m;
+  }
+
+  function gridchangesplash(rng, splashnum, m) {
+    var w = m.w, h = m.h, grid = m.grid;
+    for (var i = 0; i < splashnum; i++) {
+      var p, loops;
+      for (loops = 0; loops < 50; loops++) { // seek a space, make it a block
+        p = rng.int(w) + rng.int(h) * w;
+        if (grid[p] === 0 && p !== m.start && p !== m.end) { grid[p] = 1; break; }
+      }
+      for (loops = 0; loops < 50; loops++) { // seek a block, make it a space
+        p = rng.int(w) + rng.int(h) * w;
+        if (grid[p] === 1) { grid[p] = 0; break; }
+      }
+    }
+  }
+
+  function changestartpoint(rng, m, a, minstep) {
+    var rs = a.rs, pts = a.pts, n = a.numnodes, i, possible = [];
+    for (i = 0; i < n; i++) if (rs[i] > minstep) possible.push(i);
+    if (possible.length <= 1) {
+      // take the node with the largest step (or second largest if that is already the start)
+      var maxnode = 0, maxsteps = 0;
+      for (i = 0; i < n; i++) if (rs[i] > maxsteps) { maxnode = i; maxsteps = rs[i]; }
+      if (m.start !== pts[maxnode]) m.start = pts[maxnode];
+      else {
+        var maxsteps2 = 0;
+        for (i = 0; i < n; i++) if (rs[i] > maxsteps2 && rs[i] !== maxsteps) { maxnode = i; maxsteps2 = rs[i]; }
+        m.start = pts[maxnode];
+      }
+    } else {
+      m.start = pts[possible[rng.int(possible.length)]];
+    }
+  }
+
+  function changeendpoint(rng, m) {
+    for (var loops = 0; loops < 50; loops++) {
+      var x = rng.int(m.w), y = rng.int(m.h);
+      if (m.grid[y * m.w + x] === 0) { m.end = y * m.w + x; break; }
+    }
+  }
+
+  function modifymaze(rng, m, P) {
+    var trapexistP = 1, netjumpP = 0, numstepsP = -1, numnodesP = 0, prev = null;
+    for (var loops = 0; loops < P.maxloops; loops++) {
+      var a = analyze(m);
+      var trapexist = a.trapexist, netjump = a.netjump, numsteps = a.minsteps, numnodes = a.numnodes;
+      var solutionvector = 0, needfixing = 0;
+
+      if (P.trapallowed === 0 && trapexist === 1) {          // traps exist
+        if (trapexistP === 0) needfixing = 2; else if (needfixing !== 2) needfixing = 1;
+        solutionvector += 1;
+      }
+      if (netjump < P.minjump) {                              // net jump too low
+        if (netjumpP > P.minjump) needfixing = 2; else if (needfixing !== 2) needfixing = 1;
+        solutionvector -= 1;
+      }
+      if (numsteps < P.minsteps) {                            // too few steps
+        if (numstepsP > P.minsteps) needfixing = 2; else if (needfixing !== 2) needfixing = 1;
+        if (numsteps === -1 && numstepsP !== -1) needfixing = 2;
+        solutionvector -= 2;
+      }
+      if (numnodes < 0.3 * (1 - P.blockratio)) solutionvector += 2; // (as in original)
+
+      if (needfixing === 2 && prev) {                         // revert to previous maze
+        trapexist = trapexistP; netjump = netjumpP; numsteps = numstepsP; numnodes = numnodesP;
+        m.start = prev.start; m.end = prev.end; m.grid.set(prev.grid);
+      }
+
+      trapexistP = trapexist; netjumpP = netjump; numstepsP = numsteps; numnodesP = numnodes;
+      if (!prev) prev = { grid: new Uint8Array(m.grid) }; else prev.grid.set(m.grid);
+      prev.start = m.start; prev.end = m.end;
+
+      if (rng.int(3) === 0) solutionvector *= -1;             // 1/3 chance of the opposite fix
+
+      if (!needfixing) break;
+      if (solutionvector > 0) {
+        if (rng.int(5) === 0) changeendpoint(rng, m);
+        else gridchangesplash(rng, m.w + m.h, m);
+      } else {
+        changestartpoint(rng, m, a, P.minsteps);
+      }
+    }
+  }
+
+  function meets(a, P) {
+    return !((P.trapallowed === 0 && a.trapexist === 1) || a.netjump < P.minjump || a.minsteps < P.minsteps);
+  }
+
+  // Generator over the whole run: yields {type:'retry'} after each attempt and
+  // {type:'maze'} when a file is complete.
+  function* generateAll(P, seed) {
+    var rng = makeRng(seed);
+    for (var file = 0; file < P.filestogenerate; file++) {
+      var m, a, retries = 0, ok = false;
+      while (retries < P.maxretries) {
+        m = generatemaze(rng, P.blockratio, P.gridwidth, P.gridlines);
+        modifymaze(rng, m, P);
+        a = analyze(m);
+        retries++;
+        if (meets(a, P)) { ok = true; break; }
+        yield { type: 'retry', file: file, retries: retries };
+      }
+      yield { type: 'maze', file: file, retries: retries - 1, ok: ok, text: mazeToText(m),
+              minsteps: a.minsteps, trapexist: a.trapexist, netjump: a.netjump,
+              start: [m.start % m.w, Math.floor(m.start / m.w)], end: [m.end % m.w, Math.floor(m.end / m.w)] };
+    }
+  }
+
+  return { SBSE: SBSE, DX: DX, DY: DY, DIRNAMES: DIRNAMES, parseMaze: parseMaze, mazeToText: mazeToText,
+           cloneMaze: cloneMaze, dirmove: dirmove, analyze: analyze, solutionPath: solutionPath,
+           solverReport: solverReport, rstepChar: rstepChar, fmtFloat: fmtFloat, makeRng: makeRng,
+           generateAll: generateAll };
+})();
+</script>
+
+<!-- Worker body (appended to the engine source to build a Blob worker) -->
+<script id="workerSrc" type="text/plain">
+self.onmessage = function (e) {
+  var P = e.data.params, seed = e.data.seed, last = 0;
+  for (var ev of Ice.generateAll(P, seed)) {
+    if (ev.type === 'maze') { self.postMessage(ev); last = Date.now(); }
+    else {
+      var now = Date.now();
+      if (now - last > 150) { self.postMessage(ev); last = now; }
+    }
+  }
+  self.postMessage({ type: 'done' });
+};
+</script>
+
+<!-- ============================================================
+     UI
+     ============================================================ -->
+<script>
+"use strict";
+var PRESETS = {
+ "smallmaze": "+__00___\n__0_____\n0_____0_\n0_0_0___\n0______0\n____0___\n_____0_=",
+ "largemaze": "___00_0__0___0___0_0_____00___0_00_____\n____0_00___0___0__0__0_00_________0__0_\n00_________0__0_____________0________00\n_00___0______0__0___0_0_000_00______0__\n______0_00____________0__0__0_00_______\n__0_________00______0__0_00____0_0+_0_0\n0________0________0__0_0__0_00___0_____\n__0_00_____________0_____0=00______00__\n_0___0______0__0__0_00_________0______0\n_00____________0___0___0_0__0____0_0_0_\n___00_______0__0__0_0______0__0__0_0___",
+ "HJgen20x15maze1": "___________________+\n_______00____0_____0\n____________________\n_____0__0__0______0_\n___0________________\n_0____0____0________\n________0__0__0_____\n__0__0__________0___\n_00________________0\n__0_________0_______\n__________0___00__0_\n_0____________00_0_0\n_____0=0_______00___\n__0_0___00____0_____\n______________0_____",
+ "HSgen20x15maze1": "_____0____0_________\n00___0_0____________\n____0___0___________\n_0_0__0____0_____0_0\n___0______0___00____\n___0________________\n_0__________0__0__=_\n_______00_______0___\n________________0000\n_________0_____0_0_0\n__________0_____0___\n_____________0______\n________0___0_0_____\n__0___0_0__0________\n_______00+000__0__0_",
+ "HSgen20x15maze2": "_______________0____\n_______0____________\n_0________________0_\n______0__0__0____0__\n0_0___________0_____\n0___00_____0________\n+___________________\n0_________________00\n_00___0_____0_______\n_____________0__0_0_\n0______0_____=______\n____0_00_______0____\n0___________00___0__\n_0________________0_\n__________________0_",
+ "Hgen10x8maze1": "_______0__\n00________\n+_________\n__0_=___0_\n_0_______0\n______0___\n__________\n0__0__0___",
+ "Hgen10x8maze2": "____0__=_0\n_________+\n_____0____\n___0___0__\n________0_\n___00_____\n__________\n_0_______0",
+ "Hgen10x8maze3": "_0________\n_______00+\n________00\n0__0______\n__________\n0_____0___\n____0_____\n_____0_=_0",
+ "Hgen30x20maze1": "___0_____0_0____0_____________\n____0_____0__0_0________0____0\n______0_____0____0__0_________\n____0______________0_______0__\n___0__________0____________0__\n___0___________0____________0_\n__00_00_0_______________0__000\n__0_______________________0___\n_0______________________0_____\n00__________0_=_0__0___0_0____\n_________0____________0___0___\n__0_________0_0_________0_____\n___0___0_0_0___00___________0_\n_________________00_____0_____\n________________0____0________\n__________________________00__\n_0_______________0___0____0_0_\n00______0____________________0\n_________0_______0_0___0_____0\n_____0_0___________+0_________",
+ "Hgen30x20maze2": "000______________0_00_0_______\n_0_0______0_0_0___________0_0_\n_0______________0_____0+0_____\n______0___0______0_____00_____\n__0________0_____00_______0__0\n_________0__________0__0______\n0_0___0_0____________0_______0\n0____________0_______________0\n_______0_____________0________\n0____00000__0_____0____0_0____\n______________________0______0\n_______0_0_____0_____0________\n___0__0____0_0_0________0_0___\n__0_________=_______0_____0___\n____0_________________________\n_0____0___0_______0_0_________\n___00_0___________0_0_________\n______0__________0_0___0______\n______0_________0_________0___\n_00_______00_______00______0_0",
+ "Hgen30x20maze3": "__0__0_0_0___________0___00___\n____0_0__0_0_00_00________0___\n___0_____________0____0__0____\n___0___0______________________\n____0____0__0___0____0__0_____\n0__0_0______0________0________\n__0_______________0______0_00_\n0____________0_0_0____0_______\n___________________________0__\n_____0______0___0______0______\n______________00__0_00_0_____0\n____________0_____________0___\n_____________0____0___________\n______0__0_0__0____0______00__\n_0____0___0_____00___0________\n0____________0____0_0_________\n____0___00____0__________0____\n___0__________=_________0_0__0\n0____00___________0________0_0\n0_____________0__0000________+",
+ "gen10x10maze1": "0_________\n_+________\n_0=__0__0_\n___0_____0\n_____0____\n__________\n0________0\n____0_____\n__________\n______0__0",
+ "gen20x15maze1": "___0_____0__0_0_____\n____0_______________\n________0_0_________\n__0______0____0_____\n__00__________0_0___\n______0_0__0_____00_\n0___________________\n____=_______________\n0_0_________________\n__0_________0_______\n__0_____0______00___\n_0_____0________0__0\n___0_0_0____________\n__0______0__________\n____0___0__0__0____+",
+ "gen20x20maze1": "_0_______0__0_______\n__0______0__________\n______________0_0___\n_0___0___0__0__0____\n+____________0______\n0_______________0___\n0_0__________0______\n___________0_0______\n_0__________________\n____0________0___0__\n0__=0_______________\n_0____________0____0\n________0________0__\n_______________0____\n______0______0_____0\n__0_00_0_0_0_______0\n____0_00____0__0__0_\n___0____________0___\n________00__________\n000_______0_________",
+ "gen30x20maze1": "_0____00_________0____________\n__0_____00_0__________________\n___0________0______0____0_____\n___0____________________0_____\n_________0__________0__00____0\n0__0_______0______00__________\n______0________0_00+0_____0___\n0__0__0_____0__0__0__0_0_____=\n__0________00_____00_0________\n0__0__0______________0____0___\n__0__0_00______00_0_0__0______\n______0___0____0___________0__\n0__0__0________0____00__0__0__\n0___0___________0______0_0____\n_0_0_0__0______0___0______0___\n_____________000______________\n____________0_0________0____0_\n____0__0________0__0____0_____\n______0_________00____________\n________0____0______________0_"
+};
+
+var $ = function (id) { return document.getElementById(id); };
+
+// ---------------- Tabs ----------------
+$('nav').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-tab]');
+  if (!b) return;
+  document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('active', x === b); });
+  document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab); });
+  if (b.dataset.tab === 'play') { resizePlay(); $('playCanvas').focus(); }
+  if (b.dataset.tab === 'solve' && !$('solveText').value && game.text) { $('solveText').value = game.text; runSolver(); }
+});
+function showTab(name) { document.querySelector('nav button[data-tab="' + name + '"]').click(); }
+
+// ---------------- Drawing ----------------
+var COLORS = { ice: '#cfeeff', ice2: '#bfe6fb', rock: '#3d4b57', rockTop: '#55656f', rockEdge: '#26313a',
+  border: '#7aa7c2', goal: '#ffb347', player: '#ff5f7e', start: '#6fdc8c', trap: '#ff7a7a', path: '#5cc8ff' };
+
+function drawMaze(ctx, m, cell, opts) {
+  opts = opts || {};
+  var w = m.w, h = m.h;
+  ctx.save();
+  ctx.clearRect(0, 0, w * cell, h * cell);
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var p = y * w + x, px = x * cell, py = y * cell;
+    if (m.grid[p]) {
+      ctx.fillStyle = COLORS.rockEdge; ctx.fillRect(px, py, cell, cell);
+      ctx.fillStyle = COLORS.rock; roundRect(ctx, px + cell * .06, py + cell * .06, cell * .88, cell * .88, cell * .2); ctx.fill();
+      ctx.fillStyle = COLORS.rockTop; roundRect(ctx, px + cell * .18, py + cell * .14, cell * .5, cell * .3, cell * .12); ctx.fill();
+    } else {
+      ctx.fillStyle = (x + y) % 2 ? COLORS.ice : COLORS.ice2; ctx.fillRect(px, py, cell, cell);
+      if (cell >= 14) { // a little sheen
+        ctx.strokeStyle = '#ffffff90'; ctx.lineWidth = Math.max(1, cell * .05);
+        ctx.beginPath(); ctx.moveTo(px + cell * .2, py + cell * .35); ctx.lineTo(px + cell * .35, py + cell * .2); ctx.stroke();
+      }
+    }
+  }
+  // overlays (node map)
+  var a = opts.analysis;
+  if (a) {
+    var onPath = opts.pathNodes;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '600 ' + Math.round(cell * .55) + 'px ui-monospace, Menlo, Consolas, monospace';
+    for (var i = 0; i < a.numnodes; i++) {
+      var q = a.pts[i], qx = (q % w) * cell, qy = Math.floor(q / w) * cell, r = a.rs[i];
+      if (onPath && onPath.has(i)) { ctx.fillStyle = 'rgba(92,200,255,.45)'; ctx.fillRect(qx, qy, cell, cell); }
+      if (r === -1) { ctx.fillStyle = 'rgba(255,122,122,.55)'; ctx.fillRect(qx, qy, cell, cell); }
+      if (opts.labels !== false && cell >= 11) {
+        ctx.fillStyle = r === -1 ? '#8a0000' : '#0b3550';
+        ctx.fillText(Ice.rstepChar(r), qx + cell / 2, qy + cell / 2 + 1);
+      }
+    }
+  }
+  // goal
+  var gx = (m.end % w) * cell, gy = Math.floor(m.end / w) * cell;
+  if (!(a && opts.labels !== false && cell >= 11)) {
+    ctx.fillStyle = COLORS.goal; ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * .36, 0, 7); ctx.fill();
+    ctx.fillStyle = '#7a4a00'; ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * .16, 0, 7); ctx.fill();
+  } else {
+    ctx.strokeStyle = COLORS.goal; ctx.lineWidth = Math.max(2, cell * .12);
+    ctx.strokeRect(gx + ctx.lineWidth / 2, gy + ctx.lineWidth / 2, cell - ctx.lineWidth, cell - ctx.lineWidth);
+  }
+  if (opts.markStart) {
+    var sx = (m.start % w) * cell, sy = Math.floor(m.start / w) * cell;
+    ctx.strokeStyle = COLORS.start; ctx.lineWidth = Math.max(2, cell * .12);
+    ctx.strokeRect(sx + ctx.lineWidth / 2, sy + ctx.lineWidth / 2, cell - ctx.lineWidth, cell - ctx.lineWidth);
+  }
+  if (opts.player) {
+    var pl = opts.player;
+    ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(pl.x * cell + cell / 2, pl.y * cell + cell * .78, cell * .3, cell * .1, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = COLORS.player; ctx.beginPath(); ctx.arc(pl.x * cell + cell / 2, pl.y * cell + cell / 2, cell * .34, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffffb0'; ctx.beginPath(); ctx.arc(pl.x * cell + cell * .4, pl.y * cell + cell * .4, cell * .1, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function sizeCanvas(canvas, m, cell) {
+  var dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(m.w * cell * dpr); canvas.height = Math.round(m.h * cell * dpr);
+  canvas.style.width = (m.w * cell) + 'px'; canvas.style.height = (m.h * cell) + 'px';
+  var ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+function fitCell(m, maxW, maxH, maxCell) {
+  return Math.max(4, Math.floor(Math.min(maxCell, maxW / m.w, maxH / m.h)));
+}
+function statsHTML(rows) {
+  return rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+}
+function xy(m, p) { return (p % m.w) + ', ' + Math.floor(p / m.w); }
+function warnings(m) {
+  var w = [];
+  if (!m.hasStart) w.push('no start (+) found, using 0, 0');
+  if (!m.hasEnd) w.push('no finish (=) found, using 0, 0');
+  return w.join('; ');
+}
+
+// ---------------- Player ----------------
+var game = { maze: null, analysis: null, text: '', name: '', pos: 0, moves: 0, history: [], solved: false,
+             anim: null, queued: null, cell: 32 };
+
+function loadGame(text, name) {
+  var m;
+  try { m = Ice.parseMaze(text); } catch (err) { $('loadErr').textContent = err.message; return false; }
+  $('loadErr').textContent = warnings(m);
+  game.maze = m; game.text = Ice.mazeToText(m); game.name = name || 'custom maze';
+  game.analysis = Ice.analyze(m);
+  $('hudName').textContent = game.name;
+  resetGame();
+  var a = game.analysis;
+  $('playStats').innerHTML = statsHTML([
+    ['Map size', m.w + ' &times; ' + m.h], ['Start point', xy(m, m.start)], ['End point', xy(m, m.end)],
+    ['Solution steps', a.minsteps === -1 ? '<span style="color:var(--bad)">unsolvable</span>' : a.minsteps],
+    ['Traps exist', a.trapexist === 1 ? 'yes' : a.trapexist === 0 ? 'no' : '&ndash;'],
+    ['Net jump', a.netjump === -1 ? '&ndash;' : Ice.fmtFloat(a.netjump)], ['Reachable spots', a.numnodes]
+  ]);
+  $('hudMin').textContent = a.minsteps === -1 ? 'none' : a.minsteps;
+  $('pasteArea').value = game.text;
+  resizePlay();
+  return true;
+}
+
+function resetGame() {
+  game.pos = game.maze.start; game.moves = 0; game.history = []; game.solved = game.pos === game.maze.end;
+  game.anim = null; game.queued = null;
+  $('winBanner').classList.remove('show');
+  updateHud(); drawPlay();
+}
+
+function resizePlay() {
+  if (!game.maze) return;
+  var wrap = $('playWrap');
+  var availW = wrap.clientWidth || 600;
+  var availH = Math.max(260, window.innerHeight - 220);
+  game.cell = fitCell(game.maze, availW, availH, 48);
+  game.ctx = sizeCanvas($('playCanvas'), game.maze, game.cell);
+  drawPlay();
+}
+
+function drawPlay() {
+  if (!game.maze || !game.ctx) return;
+  var m = game.maze, pl;
+  if (game.anim) pl = { x: game.anim.x, y: game.anim.y };
+  else pl = { x: game.pos % m.w, y: Math.floor(game.pos / m.w) };
+  drawMaze(game.ctx, m, game.cell, { player: pl, analysis: $('hintChk').checked ? game.analysis : null });
+}
+
+function updateHud() { $('hudMoves').textContent = game.moves; $('undoBtn').disabled = !game.history.length; }
+
+function tryMove(dir) {
+  if (!game.maze || game.solved) return;
+  if (game.anim) { game.queued = dir; return; }
+  var dest = Ice.dirmove(game.maze, game.pos, dir);
+  if (dest < 0) { bump(dir); return; }
+  var m = game.maze, from = game.pos;
+  game.history.push(from); game.pos = dest; game.moves++;
+  updateHud();
+  var fx = from % m.w, fy = Math.floor(from / m.w), tx = dest % m.w, ty = Math.floor(dest / m.w);
+  var dist = Math.abs(tx - fx) + Math.abs(ty - fy);
+  var dur = Math.min(420, 45 + dist * 38), t0 = performance.now();
+  game.anim = { x: fx, y: fy };
+  (function step(now) {
+    var t = Math.min(1, (now - t0) / dur), e = 1 - (1 - t) * (1 - t);
+    game.anim = { x: fx + (tx - fx) * e, y: fy + (ty - fy) * e };
+    drawPlay();
+    if (t < 1) requestAnimationFrame(step);
+    else {
+      game.anim = null; drawPlay();
+      if (game.pos === m.end) win();
+      else if (game.queued !== null) { var q = game.queued; game.queued = null; tryMove(q); }
+    }
+  })(t0);
+}
+
+function bump(dir) {
+  var c = $('playCanvas'), dx = Ice.DX[dir] * 4, dy = Ice.DY[dir] * 4;
+  c.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'translate(0,0)' }], { duration: 120 });
+}
+
+function undo() {
+  if (!game.history.length || game.anim) return;
+  game.pos = game.history.pop(); game.moves--; game.solved = false;
+  $('winBanner').classList.remove('show'); updateHud(); drawPlay();
+}
+
+function win() {
+  game.solved = true;
+  var min = game.analysis.minsteps;
+  $('winMoves').textContent = game.moves; $('winMin').textContent = min;
+  $('winPerfect').style.display = game.moves <= min ? '' : 'none';
+  $('winBanner').classList.add('show');
+}
+
+var KEYMAP = { ArrowUp: 0, KeyW: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowRight: 3, KeyD: 3 };
+document.addEventListener('keydown', function (e) {
+  if (!$('tab-play').classList.contains('active')) return;
+  var tag = (e.target.tagName || '').toLowerCase();
+  if (tag === 'textarea' || tag === 'input' || tag === 'select') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code in KEYMAP) { e.preventDefault(); tryMove(KEYMAP[e.code]); }
+  else if (e.code === 'KeyR') resetGame();
+  else if (e.code === 'KeyU' || e.code === 'Backspace') { e.preventDefault(); undo(); }
+  else if (e.code === 'KeyH') { $('hintChk').checked = !$('hintChk').checked; drawPlay(); }
+  else if (e.code === 'Enter' && game.solved) resetGame();
+});
+(function () { // swipe
+  var sx = 0, sy = 0, active = false, c = $('playCanvas');
+  c.addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; active = true; c.focus(); });
+  c.addEventListener('pointerup', function (e) {
+    if (!active) return; active = false;
+    var dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+    if (Math.abs(dx) > Math.abs(dy)) tryMove(dx > 0 ? 3 : 2); else tryMove(dy > 0 ? 1 : 0);
+  });
+})();
+$('resetBtn').onclick = function () { resetGame(); $('playCanvas').focus(); };
+$('undoBtn').onclick = function () { undo(); $('playCanvas').focus(); };
+$('hintChk').onchange = function () { drawPlay(); $('playCanvas').focus(); };
+$('replayBtn').onclick = function () { resetGame(); $('playCanvas').focus(); };
+$('nextBtn').onclick = function () {
+  var sel = $('presetSel'), opts = sel.options;
+  sel.selectedIndex = (sel.selectedIndex + 1) % opts.length;
+  sel.dispatchEvent(new Event('change'));
+};
+window.addEventListener('resize', function () { resizePlay(); });
+
+// Maze sources
+(function () {
+  var sel = $('presetSel');
+  var g1 = document.createElement('optgroup'); g1.label = 'Test mazes';
+  Object.keys(PRESETS).forEach(function (k) {
+    var o = document.createElement('option'); o.value = 'preset:' + k; o.textContent = k; g1.appendChild(o);
+  });
+  sel.appendChild(g1);
+  var g2 = document.createElement('optgroup'); g2.label = 'Generated'; g2.id = 'genGroup'; sel.appendChild(g2);
+  sel.onchange = function () {
+    var v = sel.value;
+    if (v.indexOf('preset:') === 0) loadGame(PRESETS[v.slice(7)], v.slice(7));
+    else if (v.indexOf('gen:') === 0) { var r = genStore[+v.slice(4)]; if (r) loadGame(r.text, r.name); }
+    $('playCanvas').focus();
+  };
+})();
+function readFileInput(input, cb) {
+  var f = input.files && input.files[0]; if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function () { cb(String(rd.result), f.name.replace(/\.txt$/i, '')); input.value = ''; };
+  rd.readAsText(f);
+}
+$('fileInput').onchange = function () { readFileInput(this, function (t, n) { if (loadGame(t, n)) $('presetSel').selectedIndex = -1; }); };
+$('editBtn').onclick = function () { $('pasteCard').style.display = ''; $('pasteArea').focus(); };
+$('pasteCancel').onclick = function () { $('pasteCard').style.display = 'none'; };
+$('pasteLoad').onclick = function () {
+  if (loadGame($('pasteArea').value, 'custom maze')) { $('presetSel').selectedIndex = -1; $('pasteCard').style.display = 'none'; $('playCanvas').focus(); }
+};
+
+// ---------------- Solver ----------------
+function runSolver() {
+  var m;
+  try { m = Ice.parseMaze($('solveText').value); } catch (err) { $('solveErr').textContent = err.message; return; }
+  $('solveErr').textContent = warnings(m);
+  var a = Ice.analyze(m);
+  var path = Ice.solutionPath(a), pathNodes = new Set();
+  if (path) { var c = 0; pathNodes.add(0); path.forEach(function (d) { c = a.nb[c * 4 + d]; pathNodes.add(c); }); }
+  var wrapW = $('solveCanvas').parentNode.clientWidth || 600;
+  var cell = fitCell(m, wrapW, 700, 34);
+  drawMaze(sizeCanvas($('solveCanvas'), m, cell), m, cell, { analysis: a, pathNodes: pathNodes, markStart: true });
+  $('solveAscii').textContent = Ice.solverReport(a);
+  var traps = 0; for (var i = 0; i < a.numnodes; i++) if (a.rs[i] === -1) traps++;
+  $('solveStats').innerHTML = statsHTML([
+    ['Map size', m.w + ', ' + m.h], ['Start point', xy(m, m.start)], ['End point', xy(m, m.end)],
+    ['Solution steps', a.minsteps], ['Traps exist', a.trapexist], ['Net jump', Ice.fmtFloat(a.netjump)],
+    ['Reachable nodes', a.numnodes], ['Trap nodes', traps]
+  ]);
+  $('solvePath').innerHTML = path ? (path.length ? path.map(function (d, k) { return '<b>' + (k + 1) + '.</b>&nbsp;' + Ice.DIRNAMES[d]; }).join(' &nbsp; ') : 'Already at the finish.')
+    : '<span style="color:var(--bad)">The finish cannot be reached from the start.</span>';
+}
+$('solveBtn').onclick = runSolver;
+$('solveFromPlay').onclick = function () { if (game.text) { $('solveText').value = game.text; runSolver(); } };
+$('solveFile').onchange = function () { readFileInput(this, function (t) { $('solveText').value = t; runSolver(); }); };
+
+// ---------------- Generator ----------------
+var GEN_KEYS = ['gridwidth', 'gridlines', 'blockratio', 'minsteps', 'minjump', 'trapallowed', 'maxloops', 'maxretries', 'filestogenerate', 'filename'];
+var FLOAT_KEYS = { blockratio: 1, minjump: 1 };
+var genStore = [], genRun = null;
+
+function readParams() {
+  var P = {};
+  GEN_KEYS.forEach(function (k) {
+    var v = $('g_' + k).value;
+    if (k === 'filename') P[k] = v.trim() || 'maze';
+    else P[k] = FLOAT_KEYS[k] ? parseFloat(v) : parseInt(v, 10);
+  });
+  return P;
+}
+function validate(P) {
+  if (!(P.gridwidth >= 2 && P.gridwidth <= 256) || !(P.gridlines >= 2 && P.gridlines <= 256)) return 'Grid size must be between 2 and 256.';
+  if (!(P.blockratio >= 0 && P.blockratio <= 1)) return 'blockratio must be between 0 and 1.';
+  for (var k in P) if (typeof P[k] === 'number' && isNaN(P[k])) return k + ' is not a number.';
+  if (P.maxloops < 1 || P.maxretries < 1 || P.filestogenerate < 1) return 'maxloops, maxretries and filestogenerate must be at least 1.';
+  P.trapallowed = P.trapallowed ? 1 : 0;
+  return null;
+}
+function configText(P) {
+  return 'gridwidth = ' + P.gridwidth + '\ngridlines = ' + P.gridlines + '\n\nblockratio = ' + P.blockratio +
+    '\nminsteps = ' + P.minsteps + '\nminjump = ' + P.minjump + '\n\ntrapallowed = ' + P.trapallowed +
+    '\n\nmaxloops = ' + P.maxloops + '\nmaxretries = ' + P.maxretries + '\n\nfilestogenerate = ' + P.filestogenerate +
+    '\nfilename = ' + P.filename;
+}
+$('genCfgFile').onchange = function () {
+  readFileInput(this, function (t) {
+    var n = 0;
+    GEN_KEYS.forEach(function (k) {
+      var mt = t.match(new RegExp('^\\s*' + k + '\\s*=\\s*(\\S+)', 'm'));
+      if (mt) { $('g_' + k).value = mt[1]; n++; }
+    });
+    $('genStatus').textContent = 'Loaded ' + n + ' parameter' + (n === 1 ? '' : 's') + ' from config.';
+  });
+};
+$('genCfgSave').onclick = function () { download('genconfig.txt', configText(readParams())); };
+
+function download(name, text) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function makeWorker() {
+  try {
+    var src = $('engine').textContent + '\n' + $('workerSrc').textContent;
+    var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    var w = new Worker(url);
+    URL.revokeObjectURL(url);
+    return w;
+  } catch (e) { return null; }
+}
+
+$('genStart').onclick = function () {
+  var P = readParams(), err = validate(P);
+  if (err) { $('genStatus').textContent = err; return; }
+  var seed = $('g_seed').value.trim() || String(Math.floor(Math.random() * 1e9));
+  var run = { P: P, seed: seed, done: 0, t0: performance.now(), stopped: false };
+  genRun = run;
+  $('genStart').disabled = true; $('genStop').disabled = false;
+  $('genStatus').textContent = 'Starting (seed ' + seed + ')…';
+  $('genBar').style.width = '0';
+
+  function onEvent(ev) {
+    if (genRun !== run) return;
+    if (ev.type === 'retry') {
+      $('genStatus').textContent = 'Maze ' + (ev.file + 1) + ' of ' + P.filestogenerate + ': attempt ' + ev.retries.toLocaleString() + ' (seed ' + seed + ')';
+      $('genBar').style.width = (100 * (ev.file + ev.retries / P.maxretries) / P.filestogenerate) + '%';
+    } else if (ev.type === 'maze') {
+      run.done++;
+      var name = P.filestogenerate === 1 ? P.filename : P.filename + (ev.file + 1);
+      addResult(Object.assign({ name: name, seed: seed }, ev));
+      $('genBar').style.width = (100 * run.done / P.filestogenerate) + '%';
+    } else if (ev.type === 'done') finish('Done: ' + run.done + ' maze' + (run.done === 1 ? '' : 's') + ' in ' + ((performance.now() - run.t0) / 1000).toFixed(1) + ' s (seed ' + seed + ').');
+  }
+  function finish(msg) {
+    if (run.worker) run.worker.terminate();
+    if (genRun === run) genRun = null;
+    $('genStart').disabled = false; $('genStop').disabled = true;
+    $('genStatus').textContent = msg;
+  }
+  run.finish = finish;
+
+  var worker = makeWorker();
+  if (worker) {
+    run.worker = worker;
+    worker.onmessage = function (e) { onEvent(e.data); };
+    worker.onerror = function (e) { finish('Worker error: ' + (e.message || e)); };
+    worker.postMessage({ params: P, seed: seed });
+  } else { // fallback: run on the main thread in time slices
+    var it = Ice.generateAll(P, seed), lastUi = 0;
+    (function pump() {
+      if (run.stopped) return;
+      var t = performance.now();
+      while (performance.now() - t < 30) {
+        var r = it.next();
+        if (r.done) { onEvent({ type: 'done' }); return; }
+        if (r.value.type === 'maze' || performance.now() - lastUi > 150) { onEvent(r.value); lastUi = performance.now(); }
+      }
+      setTimeout(pump, 0);
+    })();
+  }
+};
+$('genStop').onclick = function () {
+  if (!genRun) return;
+  genRun.stopped = true;
+  genRun.finish('Stopped after ' + genRun.done + ' maze' + (genRun.done === 1 ? '' : 's') + '.');
+};
+
+function addResult(r) {
+  var id = genStore.length;
+  genStore.push(r);
+  var m = Ice.parseMaze(r.text);
+  var el = document.createElement('div');
+  el.className = 'result' + (r.ok ? '' : ' fail');
+  el.innerHTML = '<header><b>' + escapeHtml(r.name) + '.txt</b><span class="tag ' + (r.ok ? 'ok' : 'bad') + '">' +
+    (r.ok ? 'meets conditions' : 'gave up') + '</span></header>' +
+    '<canvas></canvas>' +
+    '<dl class="stats small">' + statsHTML([['Solution steps', r.minsteps], ['Traps exist', r.trapexist], ['Net jump', Ice.fmtFloat(r.netjump)], ['Retry count', r.retries]]) + '</dl>' +
+    '<div class="controls"><button class="btn primary" data-act="play">Play</button><button class="btn" data-act="solve">Solve</button><button class="btn" data-act="dl">Download</button><button class="btn" data-act="copy">Copy</button></div>';
+  var cell = fitCell(m, 228, 180, 16);
+  drawMaze(sizeCanvas(el.querySelector('canvas'), m, cell), m, cell, { markStart: true });
+  el.addEventListener('click', function (e) {
+    var act = e.target.dataset && e.target.dataset.act;
+    if (act === 'play') { loadGame(r.text, r.name); $('presetSel').value = 'gen:' + id; showTab('play'); }
+    else if (act === 'solve') { $('solveText').value = r.text; showTab('solve'); runSolver(); }
+    else if (act === 'dl') download(r.name + '.txt', r.text);
+    else if (act === 'copy') navigator.clipboard.writeText(r.text).then(function () { e.target.textContent = 'Copied'; setTimeout(function () { e.target.textContent = 'Copy'; }, 1200); });
+  });
+  $('genResults').appendChild(el);
+  var o = document.createElement('option'); o.value = 'gen:' + id; o.textContent = r.name + ' (' + r.minsteps + ' steps)';
+  $('genGroup').appendChild(o);
+  $('genDownloadAll').disabled = false; $('genClear').disabled = false;
+  $('genCount').textContent = genStore.length + ' generated';
+}
+$('genDownloadAll').onclick = function () {
+  genStore.forEach(function (r, i) { setTimeout(function () { download(r.name + '.txt', r.text); }, i * 250); });
+};
+$('genClear').onclick = function () {
+  genStore = []; $('genResults').innerHTML = ''; $('genGroup').innerHTML = '';
+  $('genDownloadAll').disabled = true; $('genClear').disabled = true; $('genCount').textContent = '';
+};
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+
+// ---------------- Init ----------------
+(function () {
+  var first = Object.keys(PRESETS)[0];
+  if (first) { $('presetSel').value = 'preset:' + first; loadGame(PRESETS[first], first); }
+  requestAnimationFrame(resizePlay);
+})();
+</script>
+</body>
+</html>
